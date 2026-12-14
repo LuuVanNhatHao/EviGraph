@@ -1,0 +1,5 @@
+extends: ../common.yaml
+benchmark: MCFEND
+dataset:
+  inputs:
+    MCFEND: data/MCFEND

@@ -1,0 +1,10 @@
+# Optional diagnostic run; the registered five-seed protocol remains unchanged.
+extends: mr2_bi.yaml
+execution:
+  stage: e2e
+  experiments: full_model
+  seeds: [42]
+  limit_per_split: null
+analyze:
+  # Filtered-test claims remain pending independent threshold annotations.
+  kinds: [deletion_evaluation, integrity_inference, retrieval_evaluation]

@@ -1,0 +1,324 @@
+# One tracked configuration contract for Windows, Linux and GPU servers.
+schema_version: evigraph-workflow-v1
+path_base: .
+paths:
+  artifacts: artifacts
+  run: runs
+  model_cache: model_cache
+execution:
+  dry_run: false
+  resume: true
+  stage: full
+  experiments: all
+  seeds:
+  - 13
+  - 44
+  - 123
+  - 256
+  - 2024
+  limit_per_split: null
+runtime:
+  device: auto
+  precision: auto
+  progress: true
+  deterministic: true
+  allow_tf32: false
+  offline: false
+  download_models: true
+  num_threads: null
+  num_workers: auto
+  retrieval_batch_size: 32
+  image_batch_size: 16
+  text_batch_size: 64
+  text_batch_tokens: 16384
+  vector_device: auto
+  index_backend: auto
+  model_revisions: {}
+  min_free_disk_gb: 0
+  min_gpu_memory_gb: 0
+dataset:
+  evaluation_setting: english_imbalanced
+  mr2_split:
+    mode: legacy_caption_grouped
+    seed: 42
+    ratios: {train: 0.8, val: 0.1, test: 0.1}
+  overlap:
+    schema_version: evigraph-overlap-v1
+    selection_basis: predeclared engineering diagnostic thresholds; not validated
+      event ground truth; never selected from downstream test scores
+    calibration_required_for_publication: true
+    normalization: NFKC_HTML_casefold_whitespace
+    image_sha256: true
+    phash:
+      algorithm: DCT_32x32_low8x8_64bit
+      max_hamming_distance: 4
+    semantic:
+      encoder: BAAI/bge-m3
+      revision: SERVER_REQUIRED_PIN
+      cosine_threshold: 0.9
+      cross_lingual_cosine_threshold: 0.92
+      full_scan_for_threshold_completeness: true
+      block_size: 1024
+    grouping:
+      algorithm: connected_components_union_find
+      signals:
+      - exact_text
+      - image_sha256
+      - phash
+      - semantic
+      - cross_lingual
+      - explicit_event_id
+      - shared_fact_check_document
+      shared_document_role: grouping_only_not_predictive
+      seed: 13
+      ratios:
+        train: 0.8
+        val: 0.1
+        test: 0.1
+      event_identity_claim: operational_overlap_components_not_semantically_authenticated_events
+  correspondence: null
+  semantic_embeddings: null
+  groups: null
+  threshold_provenance: null
+  audit:
+    archive: data.zip
+    official_root: data_external/MR2-official
+    upstream_evidence: data_external/MR2-upstream-evidence/provenance.json
+    semantic: auto
+prepare:
+  action: build
+  split_protocols: auto
+train:
+  budget:
+    graph_epochs: 50
+    graph_batch_size: 64
+    graph_lr: 0.0001
+    graph_patience: 7
+    verifier_epochs: 7
+    verifier_batch_size: 16
+    verifier_accumulation: 8
+    verifier_lr: 1.0e-05
+    verifier_patience: 5
+    weight_decay: 0.0001
+    gradient_clip: 1.0
+    selection: validation_macro_f1
+  checkpoint_interval_steps: 25
+  checkpoint_interval_seconds: 300
+  until: finalize
+evaluate:
+  action: tables
+  repetitions: 2000
+  left: null
+  right: null
+  level: full_system
+analyze:
+  kinds: [deletion_evaluation, filtered_test_inference, integrity_inference, retrieval_evaluation]
+  action: registered
+  annotation_size: 200
+  annotation_seed: 13
+predict:
+  run_id: null
+  input: null
+  output: null
+deploy:
+  action: check
+  backup: null
+protocol:
+  schema_version: evigraph-protocol-v2
+  category: canonical
+  seeds:
+  - 13
+  - 44
+  - 123
+  - 256
+  - 2024
+  dataset_version_policy: content-addressed local source snapshot; upstream revision
+    must be recorded independently
+  split_policy:
+    preserve_source_partitions: true
+    validation_aliases:
+      dev: val
+    caption_grouping_is_event_disjoint: false
+    official_status_requires_correspondence: true
+  retrieval:
+    version: hybrid-v1
+    top_k: 12
+    candidate_pools:
+      sparse: 500
+      dense: 500
+      visual: 100
+    weights:
+      sparse: 0.45
+      dense: 0.55
+      visual: 0.25
+    normalization: positive_minmax_per_query_channel
+    missing_channels: zero_without_weight_renormalization
+    tie_break: score_desc_then_corpus_id
+    exclude_self: true
+    allowed_splits:
+    - train
+    same_benchmark_only: true
+    temporal_policy: not_after_query_when_both_dates_available
+    unknown_date_policy: retain_and_report
+    bm25:
+      k1: 1.5
+      b: 0.75
+    dense_encoder:
+      model: BAAI/bge-m3
+      revision: SERVER_REQUIRED_PIN
+      dimension: 1024
+    image_encoder:
+      model: openai/clip-vit-large-patch14
+      revision: SERVER_REQUIRED_PIN
+    production_vector_backend: faiss
+  evidence_policy:
+    version: evidence-v1
+    exclude_claim_atoms: true
+    exclude_annotation_context: true
+    exclude_verdict_metadata: true
+    independent_documents_require_explicit_provenance: true
+    external_associated_documents_must_have_train_owners: true
+  features:
+    version: evigraph-predictive-v1
+    semantic_dim: 1024
+    structural_dim: 16
+    metadata_only: false
+    semantic_fields:
+    - claim_text
+    - evidence_text
+    - entity_text
+    provenance_fields:
+    - publisher_domain
+    internal_fields:
+    - sample_id
+    - atom_id
+    - image_path
+    - source_url
+    - split
+    - raw_record_ref
+    forbidden_fields:
+    - label
+    - verdict
+    - true_caption
+    - gold_evidence
+    - annotation_context
+  graph:
+    schema_version: evigraph-graph-v2
+    encoder: evigraph_semantic_v2
+    hidden_dim: 384
+    representation_dim: 1536
+    source_pooling: mean
+    builder:
+      max_retrieval_hits: 12
+      include_sample_evidence: false
+      neutralize_retrieved_source_type: true
+  encoders:
+    graph:
+      model: BAAI/bge-m3
+      revision: SERVER_REQUIRED_PIN
+    verifier_text:
+      model: FacebookAI/xlm-roberta-large
+      revision: SERVER_REQUIRED_PIN
+    verifier_vision:
+      model: openai/clip-vit-large-patch14
+      revision: SERVER_REQUIRED_PIN
+  training:
+    selection_split: val
+    selection_metric: macro_f1
+    test_tuning: false
+    graph_config_reference: configs/train_graph_strict.yaml
+    verifier_config_reference: configs/train_encoder_verifier_strict.yaml
+    architecture_changes: reserved_for_phase02
+  evaluation:
+    require_complete_unique_ids: true
+    report_class_language_coverage: true
+    group_disjoint_requires_independent_training: true
+    filtered_test_requires_manifest_and_compatible_checkpoint: true
+  artifacts:
+    root: artifacts_canonical
+    namespace: canonical-v1/benchmark/protocol/stage/fingerprint
+    immutable: true
+    completion_record: _artifact.json
+    historical_reuse: false
+    required_dependencies:
+    - dataset
+    - split_manifests
+    - retrieval_config
+    - encoder_revisions
+    - feature_schema
+    - graph_schema
+    - implementation
+  benchmarks:
+    MR2-E:
+      task: rumor_verification
+      languages:
+      - en
+      training_variant: source_partition
+      label_mapping:
+        '0': supported
+        '1': refuted
+        '2': not_enough_evidence
+      source_partition_status: locally_reconstructed_release_correspondence_required
+      evidence_availability: training_direct_inverse_documents_only
+      source_config: configs/data_sources.yaml
+    MR2-C:
+      task: rumor_verification
+      languages:
+      - zh
+      training_variant: source_partition
+      label_mapping:
+        '0': supported
+        '1': refuted
+        '2': not_enough_evidence
+      source_partition_status: locally_reconstructed_release_correspondence_required
+      evidence_availability: training_direct_inverse_documents_only
+      source_config: configs/data_sources.yaml
+    MR2-Bi:
+      task: rumor_verification
+      languages:
+      - en
+      - zh
+      training_variant: source_partition
+      label_mapping:
+        '0': supported
+        '1': refuted
+        '2': not_enough_evidence
+      source_partition_status: locally_reconstructed_release_correspondence_required
+      evidence_availability: training_direct_inverse_documents_only
+      source_config: configs/data_sources.yaml
+    M4FC:
+      task: verdict_prediction
+      languages:
+      - en
+      training_variant: english_imbalanced
+      evaluation_variants:
+      - english_imbalanced
+      - english_balanced
+      - multilingual_imbalanced
+      - multilingual_balanced
+      label_mapping:
+        'true': supported
+        'false': refuted
+      source_partition_status: release_temporal_partitions
+      evidence_availability: no_RIS_by_default; explicit training-owned RIS documents
+        optional
+      RIS:
+        enabled: false
+        mode: training_owned_documents
+        scraped_documents_required: true
+        annotation_context_allowed: false
+      benchmark_guidance: https://arxiv.org/html/2510.23508v4#A1
+      exclude_unknown_verdicts: true
+    MCFEND:
+      task: binary_misinformation_verification
+      languages:
+      - zh
+      training_variant: documented_local_text_image_subset
+      label_mapping:
+        '0': supported
+        '1': refuted
+      source_partition_status: local_stratified_export_not_official
+      evidence_availability: training_social_context_observations_only
+      official_correspondence: SERVER_REQUIRED_IF_OFFICIAL_SPLITS_CLAIMED
+  architecture_version: evigraph-architecture-v2
+  architecture_config: configs/canonical/architecture_v2.json

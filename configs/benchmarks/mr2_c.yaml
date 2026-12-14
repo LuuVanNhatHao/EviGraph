@@ -1,0 +1,5 @@
+extends: ../common.yaml
+benchmark: MR2-C
+dataset:
+  inputs:
+    MR2-C: data/MR2-C

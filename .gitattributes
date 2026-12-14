@@ -1,0 +1,14 @@
+# Scientific fingerprints hash the accepted source bytes, including existing
+# mixed CRLF/LF Python files. Python on Linux accepts these bytes unchanged.
+*.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.yaml -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.yml -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.md -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.txt -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.toml -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Executable POSIX entry points must always use LF.
+*.sh text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+Dockerfile* text eol=lf

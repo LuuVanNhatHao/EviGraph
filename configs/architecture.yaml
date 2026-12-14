@@ -1,0 +1,89 @@
+schema_version: evigraph-architecture-v2
+model_family: evigraph_semantic_v2
+graph_schema: evigraph-graph-v2
+node_input:
+  semantic: 1024
+  structural: 16
+  total: 1040
+graph_encoder:
+  hidden_dim: 384
+  layers: 3
+  heads: 4
+  head_dim: 96
+  dropout: 0.25
+  qkv: shared_affine
+  attention: destination_and_relation_softmax
+  edge_weight_position: post_softmax
+  relation_key_term: retained; constant within normalization neighborhood, hence cancels
+    in softmax
+  refinement: output_projection_gate_residual_norm_then_ffn_residual_norm
+  pooling: additive_tanh_evidence_then_claim
+  source_pooling: masked_mean
+  readout:
+  - claim
+  - evidence
+  - source
+  - abs_claim_minus_evidence
+  readout_dim: 1536
+  classifier:
+  - 1536
+  - 384
+  - 192
+  - task_classes
+  auxiliary_evidence_head_active: false
+verifier:
+  text_encoder: FacebookAI/xlm-roberta-large
+  vision_encoder: openai/clip-vit-large-patch14
+  text_pool: first_token_hidden_state
+  freeze_vision: true
+  freeze_graph: true
+  fusion_hidden: 512
+  dropout: 0.2
+  graph_input: 1536 + task_classes
+  fusion:
+  - text
+  - graph
+  - vision
+  - abs_text_minus_graph
+  - image_mask
+  fusion_dim: 2049
+  classifier:
+  - 2049
+  - 512
+  - 256
+  - task_classes
+  itm_head_active: false
+objectives:
+  version: evigraph-objectives-v2
+  reduction: weighted_per_example_then_batch_mean
+  class_weights: training_only_N_over_present_classes_times_class_count
+  graph_verdict: 1.0
+  graph_consistency: 0.01
+  consistency: mean_over_hidden_dimensions_squared_distance_claim_vs_stopgrad_evidence
+  consistency_requires_evidence: true
+  graph_evidence_bce: 0.0
+  graph_contrastive: 0.0
+  verifier_verdict: 1.0
+  verifier_supcon: 0.0
+  verifier_itc: 0.0
+  verifier_itm: 0.0
+prediction:
+  version: evigraph-probability-argmax-v2
+  graph: 0.3
+  verifier: 0.7
+  decision: argmax; smallest class index on ties
+  confidence_override: false
+  test_tuning: false
+comparison_invariants:
+- benchmark/task
+- source_manifest
+- training-only evidence availability
+- K=12 and retrieval policy unless image availability is changed
+- encoder families and immutable revisions
+- 1040 node inputs
+- 384 graph hidden width
+- 1536 graph readout when graph is present
+- task-dependent label count
+- optimizer/budget/selection policy
+- five canonical seeds
+- declared compatible prediction rule
