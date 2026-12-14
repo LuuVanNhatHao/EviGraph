@@ -1,0 +1,90 @@
+{
+  "MR2-Bi/source_partitions": {
+    "source_manifests": "/workspace/ProtoGraph-FC/artifacts/canonical-v2/MR2-Bi/source_partitions/manifests/bace3b52c92b87ceba91816604b81593",
+    "original_protocol_fingerprint": "bace3b52c92b87ceba91816604b815936f10fff07c580a73babade675d065feb",
+    "data_scope": "full",
+    "status": "PARTIAL",
+    "hash_basis": "prepared observable document text encoded as UTF-8",
+    "claims_with_observed_bodies": 13782,
+    "claims": 13782,
+    "cross_partition": {
+      "train-val": {
+        "shared_content_sha256": 1266,
+        "unique_claim_pairs": 326151,
+        "pair_ratio": 0.02234434979819925,
+        "affected_left": 4411,
+        "affected_right": 738,
+        "left_exposure_ratio": 0.3949677650429799,
+        "right_exposure_ratio": 0.5646518745218057,
+        "shared_canonical_urls": 1271
+      },
+      "train-test": {
+        "shared_content_sha256": 178,
+        "unique_claim_pairs": 170934,
+        "pair_ratio": 0.011710554584856064,
+        "affected_left": 2905,
+        "affected_right": 415,
+        "left_exposure_ratio": 0.2601181948424069,
+        "right_exposure_ratio": 0.3175210405508799,
+        "shared_canonical_urls": 189
+      },
+      "val-test": {
+        "shared_content_sha256": 59,
+        "unique_claim_pairs": 19008,
+        "pair_ratio": 0.011127183449251251,
+        "affected_left": 319,
+        "affected_right": 295,
+        "left_exposure_ratio": 0.24407039020657995,
+        "right_exposure_ratio": 0.22570772762050498,
+        "shared_canonical_urls": 45
+      }
+    },
+    "used_for_group_assignment": false,
+    "verified_fact_check_identity": false,
+    "interpretation": "document reuse diagnostic; shared retrieval is not itself verified label leakage"
+  },
+  "MR2-Bi/semantic_group_disjoint": {
+    "source_manifests": "/workspace/ProtoGraph-FC/artifacts/canonical-v2/MR2-Bi/semantic_group_disjoint/manifests/512ed05cda6fa3f02fe4917745fd153f",
+    "original_protocol_fingerprint": "512ed05cda6fa3f02fe4917745fd153f1624a72633b018453869add29d5677f2",
+    "data_scope": "full",
+    "status": "PARTIAL",
+    "hash_basis": "prepared observable document text encoded as UTF-8",
+    "claims_with_observed_bodies": 13782,
+    "claims": 13782,
+    "cross_partition": {
+      "train-val": {
+        "shared_content_sha256": 575,
+        "unique_claim_pairs": 308495,
+        "pair_ratio": 0.020848448985417607,
+        "affected_left": 3786,
+        "affected_right": 614,
+        "left_exposure_ratio": 0.3387616320687187,
+        "right_exposure_ratio": 0.4637462235649547,
+        "shared_canonical_urls": 577
+      },
+      "train-test": {
+        "shared_content_sha256": 593,
+        "unique_claim_pairs": 292313,
+        "pair_ratio": 0.020402045502006194,
+        "affected_left": 3912,
+        "affected_right": 632,
+        "left_exposure_ratio": 0.3500357909806729,
+        "right_exposure_ratio": 0.49297971918876754,
+        "shared_canonical_urls": 552
+      },
+      "val-test": {
+        "shared_content_sha256": 191,
+        "unique_claim_pairs": 34052,
+        "pair_ratio": 0.020061648387385646,
+        "affected_left": 439,
+        "affected_right": 452,
+        "left_exposure_ratio": 0.33157099697885195,
+        "right_exposure_ratio": 0.35257410296411856,
+        "shared_canonical_urls": 163
+      }
+    },
+    "used_for_group_assignment": false,
+    "verified_fact_check_identity": false,
+    "interpretation": "document reuse diagnostic; shared retrieval is not itself verified label leakage"
+  }
+}
