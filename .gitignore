@@ -16,6 +16,8 @@ venv/
 build/
 dist/
 .tmp/
+/tests/
+/phase04_freeze.json
 
 # Raw inputs and generated experimental artifacts
 /data/

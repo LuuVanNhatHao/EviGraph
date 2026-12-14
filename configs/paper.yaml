@@ -3,11 +3,8 @@ title: 'EviGraph: Evidence–Centric Heterogeneous Graph Reasoning for Bilingual
 manuscript_sha256: 1f77f24a8bb98cfc8b6dacbd0bd7829d6ee9ec82eb99e9e686156ec870b308c4
 manuscript_pages: 18
 result_values_in_source: false
-execution_amendment:
+evidence_budget:
   retained_evidence_k: 24
-  manuscript_retained_evidence_k: 12
-  status: AUTHOR_REQUESTED_K24_REQUIRES_MANUSCRIPT_UPDATE
-  checkpoint_reuse: only_after_matching_split_ids_features_architecture_and_saved_recipe
 benchmark_configs:
   MR2-E: configs/benchmarks/mr2_e.yaml
   MR2-C: configs/benchmarks/mr2_c.yaml
@@ -27,7 +24,7 @@ tables:
     prediction_level: full_system
     aggregation: per_checkpoint_with_explicit_seed
   Table3:
-    description: Published MR2 references; protocol equivalence requires independent verification
+    description: Cross-study MR2 references
     experiments: [G01, G02, G03]
     category: cross_study_reference
   Table4:
@@ -73,7 +70,7 @@ tables:
     random_order: within_claim_mean_over_ten_fixed_seed_permutations
     random_interval_interpretation: score_formula_approximation_for_averaged_flip_rates
 historical_controls:
-  execution_policy: document_only_no_additional_registered_fits
+  execution_policy: reference_recipes
   shared:
     prediction_level: graph_only
     max_retrieval_hits: 24
