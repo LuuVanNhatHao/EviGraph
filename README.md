@@ -22,6 +22,10 @@ The implementation preserves three components of the scientific design:
 The graph representation has 1,536 dimensions:
 `[claim; evidence; source; |claim - evidence|]`. Final predictions combine graph
 and verifier probabilities with fixed weights of 0.30 and 0.70.
+The active evidence budget is **K=24**, shared by retrieval, graph construction,
+artifact checks, annotation, and deletion analyses. This author-requested setting
+replaces K=12 in the supplied manuscript revision; the manuscript must be updated
+before publication. Matching K alone does not establish checkpoint compatibility.
 [Methodology](docs/methodology.md) specifies the equations, edge directions,
 features, objectives, and information flow. [Experimental protocol](docs/experiments.md)
 defines the graph controls, ablations, and statistical procedures.
@@ -122,6 +126,9 @@ report after each validation epoch.
 `configs/benchmarks/*.yaml` selects inputs and benchmark-specific choices;
 `configs/architecture.yaml` defines the model contract. Hardware detection does
 not change training hyperparameters.
+`configs/paper.yaml` maps manuscript tables to registrations and primary
+artifacts. It contains reporting contracts and historical recipe metadata,
+without prepopulated performance results.
 
 | Output | Contents |
 |---|---|
@@ -131,6 +138,7 @@ not change training hyperparameters.
 | Retrieval bundle | Per-sample `hits` in `<benchmark>/train.jsonl`, `val.jsonl`, and `test.jsonl` |
 | Model run directory | Logs, recovery checkpoints, selected checkpoints, predictions, and validated metrics |
 | Analysis directory | Per-instance analyses, annotation materials, and statistical summaries |
+| `paper/<content-id>/` under the execution root | CSV/JSON/LaTeX manuscript tables, source hashes, and explicit pending statuses |
 
 Textual and visual document counts can overlap. The index field
 `independent_documents` counts external-content origin; M4FC RIS documents still
@@ -142,6 +150,17 @@ control. [Reproducibility and release status](docs/readiness.md) lists the
 processed splits, retrieval outputs, predictions, and statistical source data
 that must accompany reported findings in a public research deposit. This source
 release does not contain authenticated artifacts for the manuscript's scores.
+
+Preparation exports the observed split and corpus tables automatically.
+Training results and analyses populate their corresponding table exports only
+after validation. To collect available artifacts across the five benchmark
+profiles without training, set `evaluate.action: paper` in a benchmark YAML and
+run the usual evaluate command. Missing runs remain pending with blank metrics.
+See [manuscript reporting](docs/experiments.md#manuscript-tables) for table mapping,
+confidence intervals, and the two historical graph-only controls.
+
+Use [CITATION.cff](CITATION.cff) to cite the software and manuscript. The manuscript
+is currently recorded as unpublished; no publication DOI is assigned here.
 
 ## Repository layout
 

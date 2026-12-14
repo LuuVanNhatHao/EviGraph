@@ -109,8 +109,12 @@ def load_protocol(
         )
     if result["graph"]["representation_dim"] != 1536 or result["graph"]["source_pooling"] != "mean":
         raise ProtocolError("Phase 01 preserves the verified graph representation/source pooling")
-    if result["retrieval"]["top_k"] != 12:
-        raise ProtocolError("Canonical default evidence K must remain 12")
+    from protograph_fc.config import evidence_budget
+
+    if evidence_budget(result) != evidence_budget():
+        raise ProtocolError("Evidence K must match the registered common YAML protocol")
+    if result["graph"]["builder"]["max_retrieval_hits"] != evidence_budget(result):
+        raise ProtocolError("Graph and retrieval evidence limits must agree")
     if benchmark == "M4FC" and (
         result["task"] != "verdict_prediction" or result["training_variant"] != "english_imbalanced"
     ):

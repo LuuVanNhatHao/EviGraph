@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-from protograph_fc.config import portable_path
+from protograph_fc.config import portable_path, evidence_budget
 
 from protograph_fc.science.artifacts import (
     atomic_json,
@@ -68,9 +68,9 @@ def validate_resources(entry, *, benchmark, split_protocol, permit_fixture=False
         if len({r["sample_id"] for r in rows}) != len(rows):
             raise ValueError("Duplicate retrieval sample IDs")
         for row in rows:
-            if len(row["hits"]) > 12 or len({h["atom_id"] for h in row["hits"]}) != len(
-                row["hits"]
-            ):
+            if len(row["hits"]) > evidence_budget(protocol) or len(
+                {h["atom_id"] for h in row["hits"]}
+            ) != len(row["hits"]):
                 raise ValueError("Noncanonical retained evidence set")
             for hit in row["hits"]:
                 doc = store.get(hit["corpus_id"])

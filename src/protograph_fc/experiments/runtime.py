@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from protograph_fc.config import evidence_budget
+
 from protograph_fc.science.artifacts import (
     atomic_json,
     fingerprint,
@@ -118,7 +120,7 @@ def prepare_data(root, config, entry, *, encoder=None, permit_fixture=False):
                         **protocol["graph"]["builder"],
                         "mechanisms": config["mechanisms"],
                         "include_sample_evidence": False,
-                        "max_retrieval_hits": 12,
+                        "max_retrieval_hits": evidence_budget(protocol),
                     }
                     graph = build_graph_for_sample(sample, hits, **builder)
                     tensor = tensorize_graph(
@@ -686,18 +688,22 @@ class RebuildingSystem:
             device,
         )
 
-    def __call__(self, sample, hits, *, metadata_only=False):
+    def __call__(self, sample, hits, *, metadata_only=False, graph_masked=False):
         sample = available_sample(sample, self.config["mechanisms"]).model_copy(
             update={"evidence": []}
         )
         hits = hits if self.config["mechanisms"]["retrieved_evidence"] else []
         graph, features, gp, beta, ids = None, [], None, [], []
-        if self.graph is not None:
+        if graph_masked and self.verifier.graph_projection is None:
+            raise ValueError(
+                "Graph-masked inference requires the graph-conditioned verifier checkpoint"
+            )
+        if self.graph is not None and not graph_masked:
             builder = {
                 **self.protocol["graph"]["builder"],
                 "mechanisms": self.config["mechanisms"],
                 "include_sample_evidence": False,
-                "max_retrieval_hits": 12,
+                "max_retrieval_hits": evidence_budget(self.protocol),
             }
             graph = build_graph_for_sample(sample, hits, **builder)
             tensor = tensorize_graph(
@@ -723,8 +729,12 @@ class RebuildingSystem:
                 out["evidence_pooling_weights"].cpu().tolist(),
                 out["evidence_ids"],
             )
+        text_switches = dict(self.config["mechanisms"])
+        if graph_masked:
+            text_switches["graph_conditioning"] = False
+            features = [0.0] * (1536 + self.config["classes"])
         record = encoder_record(
-            sample, retrieved_evidence=hits, graph=graph, mechanisms=self.config["mechanisms"]
+            sample, retrieved_evidence=hits, graph=graph, mechanisms=text_switches
         )
         text = build_encoder_text(record)
         images = sample.claim_image_paths
@@ -745,18 +755,40 @@ class RebuildingSystem:
             "sample_id": sample.sample_id,
         }
         self.verifier.eval()
-        with torch.no_grad():
-            out, _ = verifier_batch(self.verifier, self.collator, [row], self.device)
+        hook = (
+            self.verifier.graph_projection.register_forward_hook(
+                lambda module, args, output: torch.zeros_like(output)
+            )
+            if graph_masked
+            else None
+        )
+        try:
+            with torch.no_grad():
+                out, _ = verifier_batch(self.verifier, self.collator, [row], self.device)
+        finally:
+            if hook is not None:
+                hook.remove()
         vp = out["logits"][0].softmax(-1).cpu().tolist()
+        probabilities = vp if graph_masked else fused_probabilities(self.config, vp, gp)
+        predicted = int(np.argmax(probabilities))
         return {
-            "probabilities": fused_probabilities(self.config, vp, gp),
-            "evidence_ids": ids,
+            "probabilities": probabilities,
+            "predicted_label_id": predicted,
+            "predicted_label_name": label_names(self.config["classes"])[predicted],
+            "confidence": float(probabilities[predicted]),
+            "evidence_ids": ids if graph is not None else [h["atom_id"] for h in hits],
             "beta": beta,
             "graph_probabilities": gp,
             "verifier_probabilities": vp,
             "rebuilt_graph_evidence_ids": graph.evidence_atom_ids if graph else [],
             "verifier_text": text,
             "graph_summary": summarize(graph) if graph else {},
+            "prediction_kind": "graph_masked_verifier_component"
+            if graph_masked
+            else "canonical_system",
+            "graph_mask_policy": "projected graph vector zero; graph summary suppressed; pV only"
+            if graph_masked
+            else None,
         }
 
 

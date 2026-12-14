@@ -12,11 +12,14 @@ from protograph_fc.science.overlap import Components
 from .statistics import classification_metrics
 
 
-def filtered_subsets(samples, audit, *, threshold_provenance, event_definition=None):
+def filtered_subsets(
+    samples, audit, *, threshold_provenance, event_definition=None, require_human_validation=False
+):
     if not threshold_provenance or threshold_provenance.get("selection_partition") not in {
         "train",
         "val",
         "development",
+        "predeclared_manuscript",
     }:
         raise ValueError("Overlap thresholds require recorded non-test provenance")
     by_id = {s.sample_id: s for s in samples}
@@ -35,6 +38,11 @@ def filtered_subsets(samples, audit, *, threshold_provenance, event_definition=N
         "event_disjoint": {"provided_event_id"},
         "shared_document_excluded": {"shared_fact_check_document"},
     }
+    if require_human_validation:
+        signals["semantic_deduplicated"] = {"validated_semantic_duplicate"}
+        signals["cross_lingual_deduplicated"] = {"validated_cross_lingual_duplicate"}
+        signals["event_disjoint"] = {"validated_event_identity"}
+    combined_names = {"image_deduplicated", "semantic_deduplicated", "event_disjoint"}
     output, all_removed = {}, set()
     original = [s for s in samples if s.split == "test"]
     for name, criteria in signals.items():
@@ -43,7 +51,8 @@ def filtered_subsets(samples, audit, *, threshold_provenance, event_definition=N
             and audit.get("semantic_status") != "EXECUTED"
         )
         blocked = blocked or (
-            name == "event_disjoint"
+            not require_human_validation
+            and name == "event_disjoint"
             and (
                 not event_definition
                 or not event_definition.get("justification")
@@ -52,10 +61,38 @@ def filtered_subsets(samples, audit, *, threshold_provenance, event_definition=N
                 )
             )
         )
+        if require_human_validation and name in {
+            "semantic_deduplicated",
+            "cross_lingual_deduplicated",
+            "event_disjoint",
+        }:
+            kind = "event" if name == "event_disjoint" else "semantic"
+            verified = (
+                audit.get("equivalence_validation", {}).get(kind, {}).get("status") == "VERIFIED"
+            )
+            calibration = audit.get("threshold_validation", {})
+            calibrated = (
+                calibration.get("event_validation", {}).get("status") == "VERIFIED"
+                if kind == "event"
+                else (
+                    calibration.get("registered_thresholds", {})
+                    .get("cosine_threshold", {})
+                    .get("status")
+                    == "VERIFIED"
+                    and (
+                        len({s.language for s in samples}) < 2
+                        or calibration.get("registered_thresholds", {})
+                        .get("cross_lingual_cosine_threshold", {})
+                        .get("status")
+                        == "VERIFIED"
+                    )
+                )
+            )
+            blocked = blocked or not verified or not calibrated
         if blocked:
             output[name] = {
                 "status": "BLOCKED",
-                "reason": "Missing justified event definitions/coverage or audited semantic embeddings",
+                "reason": "Missing justified identities, complete human pair validation, development calibration or semantic vectors",
                 "metrics": None,
             }
             continue
@@ -73,17 +110,23 @@ def filtered_subsets(samples, audit, *, threshold_provenance, event_definition=N
             if criteria
             else set()
         )
-        all_removed |= removed
+        if name in combined_names:
+            all_removed |= removed
         output[name] = subset_report(original, removed, criteria, threshold_provenance)
+        output[name]["equivalence_validation_required"] = require_human_validation
         if name == "image_deduplicated":
             output[name]["missing_image_ids"] = audit.get("missing_image_ids", [])
             output[name]["image_coverage_status"] = (
                 "PARTIAL" if audit.get("missing_image_ids") else "COMPLETE"
             )
     output["combined_overlap_excluded"] = subset_report(
-        original, all_removed, set.union(*signals.values()), threshold_provenance
+        original,
+        all_removed,
+        set.union(*(signals[n] for n in combined_names)),
+        threshold_provenance,
     )
-    if any(r["status"] == "BLOCKED" for r in output.values()):
+    output["combined_overlap_excluded"]["combined_criteria"] = sorted(combined_names)
+    if any(output[n]["status"] == "BLOCKED" for n in combined_names):
         output["combined_overlap_excluded"].update(
             status="BLOCKED",
             reason="All requested criteria must be available; partial union is diagnostic only",
@@ -189,6 +232,6 @@ def intervene(sample, hits, kind, *, seed=13, training_documents=None, event_def
         for i, hit in enumerate(hits):
             hit["atom_id"] = "opaque_atom_" + str(i)
             hit["corpus_id"] = "opaque_doc_" + str(i)
-    elif kind != "metadata_only":
+    elif kind not in {"metadata_only", "graph_masked_verifier"}:
         raise ValueError("Unknown supplementary integrity intervention")
     return sample, hits

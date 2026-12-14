@@ -22,6 +22,8 @@ from protograph_fc.science.artifacts import fingerprint
 # Kernel snapshots originate from phase04-deployment-v1.
 # Documentation-only updates preserve executable AST; the release records those updates.
 # Exception-message wording is normalized; all scientific operations must match.
+# deletion_sample includes the authorized K=24 guard and recorded evidence budget;
+# its ranking, reconstruction and metric operators are unchanged.
 SCIENTIFIC_KERNELS = {
     "SemanticHGTGraphEncoder": "76276deae9abfa38b37480aba92214d9d873b132b7d0400654e1dec37c1b5153",
     "_SemanticHGTLayer": "d7f59f54a8b3a0ba8314c8211fc09f997515e5f2e8650768f1a0ca0654b7643e",
@@ -73,7 +75,7 @@ SCIENTIFIC_KERNELS = {
     "evidence_id": "8489dcf344bfa104b7711812665d94683cfa76d5b243ae6e98a04baaa9c2c11f",
     "clean_sample": "251a36986057780d6acb07918d8d76b3750aacfc00d0d09d386183e4548ecbe3",
     "_probabilities": "aa39f25f786a2a46a8c8cf376ffa14a25f51c39e22bc67daee42d69b6ab289be",
-    "deletion_sample": "1747f1617c6871d645d32a09ff75337fbac30db93aad3b1381bee7c11729897f",
+    "deletion_sample": "b4404e6035fa1ac79f847d4bf3a23b4194afcf0ad314323c3c449b8bb31add5f",
     "summarize_deletion": "9416c3795643e616d8815512a35b967d958d66a25ebc6fa9c8aa1fd6440eb65f",
     "validate_deletion_curves": "3de47756b5fd18c823c395045aac1e527abe81867ab072f7b74cdc412ba00e5b",
     "multiseed_deletion": "7bee6875864b693e6c3b3c90c79582769c566ec38e672e700747a0e05ef88595",
@@ -165,6 +167,7 @@ def test_m4fc_missing_image_subset_evaluation_stays_out_of_canonical_tables(tmp_
     workflow.root = tmp_path
     workflow.execution = {"stage": "full", "seeds": [13], "limit_per_split": None}
     workflow.config = {"evaluate": {"action": "tables"}}
+    workflow.export_paper = lambda: {"status": "synthetic_fixture"}
     workflow.bound = lambda: {
         "runs": [
             {"run_id": "F03_seed13", "status": "COMPLETED", "seed": 13, "data_scope": "subset"}

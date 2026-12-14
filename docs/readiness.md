@@ -57,8 +57,9 @@ accessibility or checksum certification.
 
 Peer-review correspondence is not part of the source
 release. No result archive has been fabricated to fill a missing deposit.
-Software licensing and final publication citation metadata require an author
-choice; this release does not assign a new license or invent a DOI.
+Software licensing requires an author choice. `CITATION.cff` records the supplied
+manuscript title and authors, and software version 0.6.0. The manuscript is marked
+unpublished; no venue, license or DOI is inferred.
 
 ## Benchmark comparability
 
@@ -125,11 +126,33 @@ to the complete original benchmark.
 
 ## Overlap interpretation
 
-The configured pHash is 64-bit with Hamming distance at most **4**. BGE-M3
-candidate thresholds are **0.90** within language and **0.92** across languages.
-These are declared engineering cutoffs, not independently calibrated semantic
-or event ground truth. A separate event cosine threshold of 0.80 is not part of
-the implementation. Event assertions require supplied, justified event identities.
+The configured pHash is 64-bit with Hamming distance at most **5**. BGE-M3
+candidate thresholds are **0.90** within and across languages, with a separate
+event-candidate threshold of **0.80**, matching manuscript Table A4. These are
+predeclared cutoffs, not empirical threshold-validation results. Semantic
+proposition equivalence and event identity require independent, prediction-blind
+human judgments. Operational overlap components do not establish event identity.
+
+Full MR2 preparation exports the overlap audit automatically. The audit includes
+blank `annotation_candidates.jsonl` and semantic/event candidate counts. Supply
+adjudicated judgments through `dataset.overlap_annotations` and independent
+development pairs through `dataset.calibration_pairs`. A judgment records
+`kind` (`semantic` or `event`), `left`, `right`, boolean `equivalent`,
+`annotator_id`, `human_annotation: true`, and `prediction_blind: true`.
+Development pairs require `left_id`, `right_id`, `same_group`,
+`partition: development`, `annotation_task: same_event_or_duplicate`,
+`human_annotation: true`, `independent_development: true`, and `annotator_id`.
+All source IDs must be outside the test partition. The registered cutoffs
+are measured rather than changed by those labels. The output preserves positive
+and negative counts, precision, and unavailable validation statuses.
+
+Table 6 semantic/event filtering stays blocked until candidate judgments and
+development calibration are sufficient. Record the event-identity definition
+and its justification in `dataset.event_definition`. The combined criterion is exactly the union of
+visual, validated semantic and validated event overlap; shared-document and
+cross-lingual reports remain separate diagnostics. Annotation updates create a
+new filtered-analysis identity while retaining the model-run identity, so they
+do not require retraining unchanged models or repartitioning the main benchmark.
 
 The source audit exports `official_split_correspondence.json`,
 `sample_discrepancies.jsonl`, `split_class_distribution.json`,
@@ -140,24 +163,36 @@ entrypoint. This mode audits source partitions independently of the main
 caption-grouped experiment. Missing semantic execution stays unavailable;
 missing independent annotations or provenance stay PARTIAL/UNVERIFIED.
 
-Canonical URL overlap is implemented. Response-content hashes support snapshot
-integrity and deduplication; a completed cross-partition document-content leakage
-evaluation cannot be claimed solely from their existence. Semantic overlap groups
-are operational components, not validated repeated-event identities.
+Canonical URL and SHA-256 content overlap are reported for observed evidence
+bodies across train–val, train–test and val–test, including unique affected claim
+pairs and exposure ratios. This is a diagnostic over available prepared text,
+not proof of identical original HTML bytes or verified fact-check identity.
+Shared retrieval from a common training index is not by itself verified label
+leakage. Missing source bodies and judgments remain PARTIAL/UNVERIFIED.
 
 ## Source validation
 
-The preceding release passed 238 Windows/Python 3.10 CPU regression cases with
-one actual-CUDA test skipped. Its JUnit SHA-256 was
-`fd841822f83854e5eb3982073177ab85de2971cde4e7963da872a1a02d9bd428`.
-The current release validation is recorded in `phase04_freeze.json`.
+The current release validation, exact test counts, environment and JUnit hash are
+recorded in `phase04_freeze.json`. The preceding published source was commit
+`1d36a58e9391822fa8f0998679adac3fc32d557d` with content ID
+`031ffcb5fdfe2737459acd6a94d0b7e9a49422f6e22e57aefd56d5036cdc0c43`.
 
-Publication cleanup changes comments, docstrings, branding, and documentation.
-Executable AST comparison checks model/data/runtime preservation; source-based
-fingerprints are refreshed because comments also change file bytes. Existing
-artifacts keep their original identities and are not recertified as new runs.
-The configurations, objectives, training budgets, 27 experimental registrations,
-and five official seeds are retained.
+Version 0.6.0 adds manuscript-table exports, class-wise five-seed statistics,
+Wilson Flip@3 intervals, graph-masked/majority inference controls, and human
+overlap validation. The author-requested evidence budget is now **K=24**; the
+supplied PDF still specifies K=12 and needs correction. All ten model/graph
+architecture source files are byte-identical to the preceding release. The
+architecture-definition fingerprint changes because its K invariant changes.
+The deletion guard is parameterized by the resolved budget; its ranking,
+reconstruction and metric operators are unchanged. Objectives, training budgets,
+27 registrations and five official seeds are retained.
+
+Existing artifacts keep their original identities. K=24 alone does not certify
+old checkpoints: test IDs, source ownership, retrieval, feature schema, model,
+selection policy and saved recipe must agree. The recovered historical Table 4
+graph-only recipes use K=24, but their authenticated result/checkpoint artifacts
+are unavailable. Those rows remain pending, with no substitute performance
+values and no extra training jobs.
 
 Native Linux/CUDA execution and full benchmark performance are not established
 by Windows CPU fixture tests. Server progress logs do not establish an

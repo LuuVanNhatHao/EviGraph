@@ -173,3 +173,35 @@ def mean_bootstrap(values, *, seed=13, repetitions=2000):
         "n": len(values),
         "seed": seed,
     }
+
+
+def wilson_score_interval(proportion, n, *, z=1.96):
+    """Wilson score bounds with the manuscript's z=1.96 and original-instance N.
+
+    A fractional rate is accepted for permutation-averaged Flip@3. The caller
+    must disclose that this is a score-formula approximation, not a binomial
+    count interval, and retain the instance-bootstrap sensitivity estimate.
+    """
+    import math
+
+    if type(n) is not int or n < 0:
+        raise ValueError("Wilson N must be a nonnegative integer counting original instances")
+    if not n:
+        return {"status": "UNAVAILABLE", "n": 0, "method": "wilson_score", "z": z}
+    if not math.isfinite(float(proportion)) or not 0 <= proportion <= 1:
+        raise ValueError("Wilson proportion must be finite and lie in [0,1]")
+    if not math.isfinite(float(z)) or z <= 0:
+        raise ValueError("Wilson z must be finite and positive")
+    p = float(proportion)
+    denominator = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denominator
+    radius = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denominator
+    return {
+        "status": "COMPUTED",
+        "method": "wilson_score",
+        "z": float(z),
+        "n": n,
+        "mean": p,
+        "effective_successes": p * n,
+        "ci95": [max(0.0, center - radius), min(1.0, center + radius)],
+    }

@@ -2,26 +2,29 @@
   "schema_version": "evigraph-phase04-content-freeze-v2",
   "release_tag": null,
   "predecessor_tag": null,
-  "architecture_fingerprint": "8961bc514514437b0cf9a2256ac2a5c9b12bd6bb5c9c3bbedcc87068b125b5ab",
-  "content_id": "031ffcb5fdfe2737459acd6a94d0b7e9a49422f6e22e57aefd56d5036cdc0c43",
+  "software_release": "0.6.0",
+  "architecture_fingerprint": "519c57dd5d18e1380c2bad404d4df4a591b085faac230aa94cc51a573430b47c",
+  "content_id": "7da2cec3567271d92c0a49bd10a5751a20a9aabf971067a7c605c96f57aa0a6e",
   "files": {
-    ".gitattributes": "afde2b3686a3e59f794e672744d655b3aa2eacc7f279dc0024ab6ffaffe807a2",
+    ".gitattributes": "5efb53e8d67a1c6faa858f83b88924cb490391336478ab73e3d5e3b77b1ebcdd",
     ".gitignore": "f14ca50219e64378eedbb170ec0baa09311d4e5adc983026c03922621c02baed",
-    "configs/architecture.yaml": "205bb6801a80fa2fb170d0ef29c71d38d78ccdf96571e54935b19b28ac3a551f",
+    "CITATION.cff": "41d1d45bf53291f3eec264eed9ef222ed713e0f5946c5e85ca1ce3fe22a9c74d",
+    "configs/architecture.yaml": "bd6a121ff5cd56a8ff6032baa18136ad2bde98a027aa5c54b7987371c4a892d1",
     "configs/benchmarks/m4fc.yaml": "95d37cd6cddaf23d7c5b14a708dd646c8351dd7cdcfe7964f37bbb6f18b7f147",
     "configs/benchmarks/mcfend.yaml": "da3408d703d822ccee6e2aab081d01def42933fb92bf4ac920c411bcdb7ffd0d",
     "configs/benchmarks/mr2_bi.yaml": "e3333d58427ad23a13a8ffcae62cea09a2743214ce13de400684fd3ab34482ca",
     "configs/benchmarks/mr2_bi_e2e.yaml": "5da1e3d8d92165cb09ea01168030a4cef79661ecb56073303a8e784f76c98a95",
     "configs/benchmarks/mr2_c.yaml": "2fb4ab97d44e1571c4e24ae24f50cffb8bab69e911473d94d7c328f0f63a4104",
     "configs/benchmarks/mr2_e.yaml": "4b1cd70a219c32335958fadc52e4065df0d5eb29746fb6523d30b6ee96a995ed",
-    "configs/common.yaml": "ed1cb82f32f4ebffe0a37bb0e16600e27ef2be88202de37b74066688b0d3cfca",
+    "configs/common.yaml": "6540ce12ef09eadcfc3408462b02640b2f7ccb49a33db3c5acd5cd69e7693cd2",
+    "configs/paper.yaml": "454af15707d38bff0e800306db3d6f486a10cffa8216e52f663c143b6d797227",
     "data_unzip.py": "618d481c9eb4a9b199db894a30b4a1e5909d734718a4f9a7772cd49dd8d29c2e",
-    "docs/experiments.md": "de2a0158416bc7debae59134320eef73601a242f06bf8fa23c783d927e3c23dd",
-    "docs/methodology.md": "0347e81e99eda504dd648044260a382ab1861e50430f9b71ee2a58e7609d2b05",
-    "docs/readiness.md": "eda3e33353f019ec17853806af0f89993d73a5795d351c717d7daee63d5c91ae",
-    "docs/server.md": "486a7790af8eb36d88cf03bc26c1989f8cbac44e0fc0a81a7dbb2892ed728286",
-    "pyproject.toml": "3b17a7370bd7fc4f8a96f827193bee2cb9344b962391cafb3ef216a443950bf5",
-    "README.md": "32ec1555fc8dc95b251bb5f03fc627feb6c0e03b33f4bfe260f949ff245870ee",
+    "docs/experiments.md": "f29f7984fa0de552dcb15868c5f3c41669ce5f837da706438f3c86a5943d625e",
+    "docs/methodology.md": "b932dca29501757e6d4593d09512f6cd18b16d03e8dea2c46e2dfcd0ace6c51e",
+    "docs/readiness.md": "bb3896a911847ffe7ac7b711dc2e3f37947b899d403182b81a1caa7f5fca1702",
+    "docs/server.md": "bcb992582932e3273410218ac1d56aa0ed43b0e428878c0874449273e069c51e",
+    "pyproject.toml": "cc2fc482f9bee8f89a146982d6dd380711a643bcfd4616951438cc4bf32e5b78",
+    "README.md": "8214e5eb1a845f87c97ff1afb33603e4714c4f88934b5fef16408d4d92e5ddf8",
     "requirements.txt": "fcdc8c736b30c94010a0b4042f34e60bdce1cf869fa71e403448c177aafe773b",
     "script/analyze.py": "4d63a616434ab008ba6b1c51737fee219bfff8d286dfb1e1c750730fe83b80e5",
     "script/deploy.py": "256c83556d7029f2c94a38b380331e53ec58b236da3a00b37ca61e55248339f1",
@@ -30,22 +33,23 @@
     "script/prepare.py": "4e7a853efa9f7a6672be2f3936844dae90313db941f86ae73bba8ca355a7b143",
     "script/train.py": "b3d62c3b6defd410c1659b7cd18372a92230f404587efe9e091a7a421e633ad8",
     "src/protograph_fc/__init__.py": "de1b4bbe8550a3ba21a4cd1adf0e19e756f228c24debb703e5c9afff0dfa2a82",
-    "src/protograph_fc/config.py": "e34a02747e001fe3c420be3324e6c43108f800089cfe3978b67a4cd6024f313c",
+    "src/protograph_fc/config.py": "cece50c1afb0228dbee3ded6f8a3bdd61aa73dfb40a5c791efea6ecff49e5d11",
     "src/protograph_fc/core.py": "875b2f5a59985844128590b08c48933311cd2688331504e4471a76a7b91f70d4",
     "src/protograph_fc/deployment/__init__.py": "c6ff15eb8705200980f0c1e300970bf91bd3543abeb6fc2326bd417367e65735",
-    "src/protograph_fc/deployment/freeze.py": "1ada62b22c0ef3841583a550bef4772ada00e1e1e3789bad48041d288205a053",
+    "src/protograph_fc/deployment/freeze.py": "e495e96bcf6e7694a8be5b37a6d562b22d9f52aa6b7b19a1c628716dac386498",
     "src/protograph_fc/experiments/__init__.py": "2cacb29921920be20555cd307a7059c6d9c41fb90a6a80734060f228d460e1aa",
-    "src/protograph_fc/experiments/analysis.py": "4262fc5762e96e08ee20030eab409901104f0d9f17232d2eab69cb85d58eb129",
-    "src/protograph_fc/experiments/artifacts.py": "b7da0ef772507a1e8b7f2cbcbd4fb424d3b3bfc6ce0102c449cf924dcdd8cdf9",
-    "src/protograph_fc/experiments/attribution.py": "9eb2215db0e656e22ac829e4368f47991208327335257ba24cfeb7e004a3a7c7",
-    "src/protograph_fc/experiments/generalization.py": "031bec1378471749e498f64f44cee7fdde7f799955c3578a412c22bea24d32e1",
-    "src/protograph_fc/experiments/orchestration.py": "6ac41d92ff603d7303894f14f24298ae6f6a2ee355f2ad6044a49f945ce9e57c",
+    "src/protograph_fc/experiments/analysis.py": "a3cca855865c4388baf70b3869ef60789df411e00555e1de43cff45571ad9d1d",
+    "src/protograph_fc/experiments/artifacts.py": "c23c3e5f24d3b82a7d52eed047b84ec1de23a4c8c02fd658bd6b85c580a7daed",
+    "src/protograph_fc/experiments/attribution.py": "55f29cdef72d9a90e26768d46fe6e2b9eb576b9502b309db836298d7e7beca96",
+    "src/protograph_fc/experiments/generalization.py": "bd4b0d677573ba4db3322d14b442a8d4086f284493ae21650608b07b5b77cb62",
+    "src/protograph_fc/experiments/orchestration.py": "f2c2e3d4359bb1fc6b20a575ea63fe2a04c82ed86b3bb6b12fda6d285c01e1f2",
+    "src/protograph_fc/experiments/paper.py": "3af9257ffe7ccbc81f4159cc39fd1933c1ef0c6196d521a106613cb45e4996dd",
     "src/protograph_fc/experiments/recovery.py": "55d4f1e706c42d351dedb6ce7df811af8b104d822c55444629410dd86a4be7fe",
-    "src/protograph_fc/experiments/registry.py": "4af184b61cfcc594e49f53cb15bda6c0b578b7737818de70d0c907cc1a1e21d6",
-    "src/protograph_fc/experiments/reporting.py": "d94ee116a19445f6c8f32088d3538d6648a4b26b45ab8ee792356fd80ddb0df9",
-    "src/protograph_fc/experiments/retrieval_evaluation.py": "4ca1da09534756e297ff5c417e3d51ab6fe3bd29483a416cdbbff69d14863216",
-    "src/protograph_fc/experiments/runtime.py": "8567304546bbbf8b35962622d26e70bd46158055f0cdb4edd96b6e9fd6741ff9",
-    "src/protograph_fc/experiments/statistics.py": "b1da90d1d1376ed980b32ed15eec821df8fd5ae1a97ff4bb9700cf3d88a36510",
+    "src/protograph_fc/experiments/registry.py": "2f5eb648e860861531c70bcac05e15b56b6281ce32b76108f632035bdec38056",
+    "src/protograph_fc/experiments/reporting.py": "900dcfcbf4b87b84a84442c3d96d8deafaa10c5792b550b62736a2f6ab3947c0",
+    "src/protograph_fc/experiments/retrieval_evaluation.py": "8ad2d4991582c5c859e8a1603b6cea5da0badc32315b02afc661cbc81e867aec",
+    "src/protograph_fc/experiments/runtime.py": "99387be48a42d22177ba1be4cab308568850502548223d724f39013989cab6ee",
+    "src/protograph_fc/experiments/statistics.py": "174cf6fde7581ed731b39a3ef90badcff894169972ff51bab5b9dfb320e300f8",
     "src/protograph_fc/graph/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "src/protograph_fc/graph/builder.py": "9ee90b6d8ff663204d57a5e06aa6cd6740f1f84aa204ec5fffa975393b24faa5",
     "src/protograph_fc/graph/features.py": "15542225fafdc46ef679b6ceb0796a5bbff1231face9906488d7c77cc7f8b6c8",
@@ -69,17 +73,17 @@
     "src/protograph_fc/science/artifacts.py": "defaa6bd6788b2c78b88c90b750a3e8c7fff2fd9cff58a4ee04c812b4ed66eb9",
     "src/protograph_fc/science/datasets.py": "12299cf23dfda03fdf307633a63561ae938d271bf9ee271a801312a99b650392",
     "src/protograph_fc/science/features.py": "217f50ec8146ad92c6e4f9dc7f2ef24585799db399f0d7c2868ceeed5b040934",
-    "src/protograph_fc/science/overlap.py": "da8756aac67cf54af23dfe0d81fc29ed9f80e7288ac534fa3944ba373898acc3",
-    "src/protograph_fc/science/protocol.py": "0a24be9b73c41e3e8fe4bd615d7a3671260a2f9b5dd79b7d222ea874ca54fa11",
+    "src/protograph_fc/science/overlap.py": "df2c5f6f67b59ae39dcd1bb9c9cc1f6b4144bb368cafa1b9028338a3f397420d",
+    "src/protograph_fc/science/protocol.py": "824fa045a0ce3c611e3268523fda5df40a98a81294d1f764bc7160ff1b98707c",
     "src/protograph_fc/science/readers.py": "c9c8bf271ae8a2399981987f536514a94f7225ce309fe489a1b521058eb5d873",
     "src/protograph_fc/science/retrieval.py": "95f38b6c7a290e62f22926adf66da97203f5c258e34eb559366fdf285a94f40e",
-    "src/protograph_fc/workflows.py": "8095ca84b588090d2fd39e99cade048361ca6d5da9f4265e0d3326533fbb7440",
+    "src/protograph_fc/workflows.py": "04016fdee076ac9276c8baaf1607c147ccee3c2a57d71295593535cc955850f9",
     "tests/conftest.py": "559475f6e5e53ec3007780ee8637ea28d9f9dc61b5fef7eecc735abdeb657c65",
-    "tests/test_data.py": "aee8ed5c76d4cb75d1b4140c4d7d534148e654c3630e99c8c50ae9fa53271ba0",
+    "tests/test_data.py": "c9a63795d2febc4ec2b296a410068fc756df555b852603ef6c9c50c0e86fc893",
     "tests/test_execution.py": "436ef8a099440ff62696356ebca78e257fe424a1de48db3f5f9f947d35ff7f4f",
-    "tests/test_experiments.py": "aa15916785cd4fc74b2b61fb46b59e58ed45fd5295dd122f7d7060ca97344296",
+    "tests/test_experiments.py": "6c412569f269f7fcab1129dcaaeaa3ac6e677355893c8015c9fb7bc415f0bcc6",
     "tests/test_models.py": "4c8b7128d03d8df591b477c16860c9cfb4b8c431343aaad6ffaa94200961c2e7",
-    "tests/test_structure.py": "a335aea1d7dfb6f0349ebb44a6e11085e89f3e336595684e7db17f9261c5b3c2"
+    "tests/test_structure.py": "b940171d9f459fc1b3a2f437cea113614e54c9a318e13d934760dbb80c1bbf4d"
   },
   "frozen_architecture_sources": {
     "models/graph.py": "7ff5bf9724fb070d549f241b7006d28550e849dbbb36d7d527520bbb6ef72d24",
@@ -105,11 +109,11 @@
     ]
   },
   "results_prepopulated": false,
-  "release_name": "evigraph-paper-source-v1",
-  "predecessor_content_id": "ca13f8192038d1d317dab58ea9b43bea3581c8141c9ebb3426ec292fd138c00d",
+  "release_name": "evigraph-manuscript-alignment-k24-v0.6.0",
+  "predecessor_content_id": "031ffcb5fdfe2737459acd6a94d0b7e9a49422f6e22e57aefd56d5036cdc0c43",
   "source_origin": {
-    "repository": "LuuVanNhatHao/ProtoGraph-FC",
-    "commit": "f902103e0065cb9102238b8ad6ea2ee066e5f479"
+    "repository": "LuuVanNhatHao/EviGraph",
+    "commit": "1d36a58e9391822fa8f0998679adac3fc32d557d"
   },
   "publication": {
     "repository": "https://github.com/LuuVanNhatHao/EviGraph",
@@ -118,43 +122,62 @@
     "review_materials": "docs/readiness.md"
   },
   "architecture_preservation": {
-    "model_data_runtime_executable_ast_equal": true,
-    "python_files_checked": 58,
-    "scientific_yaml_files_byte_identical": 8,
-    "prior_architecture_fingerprint": "c71f07e2c03e653cbcb21fb6aaa0fedebce032b65fd014f113eec2e06dd1e4ca",
-    "source_identity_change": "comments and docstrings; numerical operators unchanged",
-    "metadata_updates": [
-      {
-        "file": "src/protograph_fc/experiments/registry.py",
-        "field": "FROZEN",
-        "old": "c71f07e2c03e653cbcb21fb6aaa0fedebce032b65fd014f113eec2e06dd1e4ca",
-        "new": "8961bc514514437b0cf9a2256ac2a5c9b12bd6bb5c9c3bbedcc87068b125b5ab"
-      },
-      {
-        "file": "tests/test_structure.py",
-        "field": "SemanticHGTGraphEncoder",
-        "old": "395244592f2763036d256effc29f76d333a2ccd82f914c5099afb548f3c9443d",
-        "new": "76276deae9abfa38b37480aba92214d9d873b132b7d0400654e1dec37c1b5153"
-      },
-      {
-        "file": "tests/test_structure.py",
-        "field": "resumable_artifact",
-        "old": "e5d426c16dd032c568929e0ff8ea008f71d4d82ac908b8da371f422920e3c781",
-        "new": "104162c562937a868f8132be1261d15271a75f76856cd00215dc96e5dff3175d"
-      }
-    ]
+    "model_graph_architecture_sources_byte_identical": true,
+    "architecture_source_count": 10,
+    "prior_architecture_fingerprint": "8961bc514514437b0cf9a2256ac2a5c9b12bd6bb5c9c3bbedcc87068b125b5ab",
+    "definition_change": "Author-requested retained-evidence invariant K=12 to K=24; model tensor dimensions and numerical kernels unchanged",
+    "registered_configuration_function_ast_identical": true,
+    "deletion_operators_unchanged_except_budget_guard_and_budget_record": true,
+    "training_budgets_and_official_seeds_unchanged": true,
+    "implementation_fingerprint": "61e5875d7cc9dab9096fc3fe2f75cef56728b5c138c80e66890788e75ed81d32"
+  },
+  "manuscript_alignment": {
+    "manuscript_sha256": "1f77f24a8bb98cfc8b6dacbd0bd7829d6ee9ec82eb99e9e686156ec870b308c4",
+    "contract": "configs/paper.yaml",
+    "retained_evidence_k": 24,
+    "supplied_manuscript_k": 12,
+    "manuscript_k_update_required": true,
+    "phash_bits": 64,
+    "phash_max_distance": 5,
+    "semantic_cosine_threshold": 0.9,
+    "cross_lingual_cosine_threshold": 0.9,
+    "event_candidate_cosine_threshold": 0.8,
+    "empirical_threshold_validation": "UNVERIFIED_WITHOUT_INDEPENDENT_DEVELOPMENT_ANNOTATIONS",
+    "historical_control_recipes": "DOCUMENTED_K24_GRAPH_ONLY; AUTHENTICATED_RESULT_ARTIFACTS_PENDING",
+    "checkpoint_reuse": "Matching K alone is insufficient; original split IDs, retrieval, features, architecture, saved recipe and checkpoint lineage must agree"
   },
   "validation": {
-    "scope": "Windows CPU regression fixtures; no full benchmark training",
+    "scope": "Windows CPU regression fixtures executed in two disjoint module groups on unchanged source; no benchmark training; all model outputs are synthetic test fixtures",
     "pytest": {
-      "tests": 239,
+      "tests": 249,
       "failures": 0,
       "errors": 0,
       "skipped": 1,
-      "seconds": 485.467,
+      "passed": 248,
+      "seconds": 295.68600000000004,
       "returncode": 0,
-      "junit_sha256": "1df24bf32d3bc9df7936b08cc7f5c76fbf502c31e37280860ce9deaea6e57736"
+      "junit_sha256": "ebd53ec6c2115ed659e3baf50e64d778e4e56cc766d6e80557e632d818da2a0d"
     },
+    "pytest_groups": [
+      {
+        "file": "data_check.xml",
+        "sha256": "574d789cb5ae9c630c6f9521dd4c2659c312c70d9da9f1b865f0278f66825b6b",
+        "tests": "84",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "1",
+        "time": "71.291"
+      },
+      {
+        "file": "remaining.xml",
+        "sha256": "509744f1dad3cc482f48efdfb0d753c8228a71a68bb455f82cd5bd8cf6c14263",
+        "tests": "165",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0",
+        "time": "224.395"
+      }
+    ],
     "environment": {
       "python": "3.10.0",
       "platform": "Windows-10-10.0.26300-SP0",
@@ -177,22 +200,25 @@
       "local_markdown_links": "PASS",
       "lint": "PASS",
       "format": "PASS",
-      "format_files": 58,
-      "tool": "ruff 0.15.21"
+      "python_files": 59,
+      "citation_cff_1_2_schema": "PASS",
+      "frozen_architecture_source_comparison": "PASS",
+      "registered_configuration_count": 27,
+      "registered_seed_intents": 135
     },
-    "native_linux": "UNTESTED_FOR_THIS_RELEASE",
+    "native_linux": "UNTESTED_FOR_THIS_RELEASE; WSL enumeration returned E_ACCESSDENIED",
     "real_cuda_execution": "UNTESTED",
     "clean_requirements_install": "NOT_RUN",
     "tooling_version_note": "Installed pytest/ruff differ from direct pins; actual versions recorded above.",
-    "first_attempt": {
-      "failures": 18,
-      "cause": "Formatting changed a source fingerprint while the suite retained a module-scoped registry fixture.",
-      "resolution": "Completed source edits, then reran the unchanged full suite.",
+    "initial_regression": {
+      "failures": 2,
+      "cause": "Fixtures did not inject the new semantic-audit dependency or isolate the new paper-export callback",
+      "resolution": "Updated fixtures; targeted repair checks passed before the stable full-suite run",
       "lineage_checks_weakened": false
     }
   },
   "source_hygiene": {
-    "source_files": 75,
+    "source_files": 78,
     "credential_signatures": [],
     "prohibited_files": [],
     "publication_selection": "exact frozen source allowlist plus this manifest"

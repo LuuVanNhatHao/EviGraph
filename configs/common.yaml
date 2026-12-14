@@ -51,14 +51,17 @@ dataset:
     image_sha256: true
     phash:
       algorithm: DCT_32x32_low8x8_64bit
-      max_hamming_distance: 4
+      max_hamming_distance: 5
     semantic:
       encoder: BAAI/bge-m3
       revision: SERVER_REQUIRED_PIN
       cosine_threshold: 0.9
-      cross_lingual_cosine_threshold: 0.92
+      cross_lingual_cosine_threshold: 0.90
       full_scan_for_threshold_completeness: true
       block_size: 1024
+    event:
+      cosine_threshold: 0.80
+      validation: independent_prediction_blind_event_identity
     grouping:
       algorithm: connected_components_union_find
       signals:
@@ -80,6 +83,9 @@ dataset:
   semantic_embeddings: null
   groups: null
   threshold_provenance: null
+  calibration_pairs: null
+  overlap_annotations: null
+  event_definition: null
   audit:
     archive: data.zip
     official_root: data_external/MR2-official
@@ -142,7 +148,7 @@ protocol:
     official_status_requires_correspondence: true
   retrieval:
     version: hybrid-v1
-    top_k: 12
+    top_k: 24
     candidate_pools:
       sparse: 500
       dense: 500
@@ -209,7 +215,7 @@ protocol:
     representation_dim: 1536
     source_pooling: mean
     builder:
-      max_retrieval_hits: 12
+      max_retrieval_hits: 24
       include_sample_evidence: false
       neutralize_retrieved_source_type: true
   encoders:
@@ -226,17 +232,16 @@ protocol:
     selection_split: val
     selection_metric: macro_f1
     test_tuning: false
-    graph_config_reference: configs/train_graph_strict.yaml
-    verifier_config_reference: configs/train_encoder_verifier_strict.yaml
-    architecture_changes: reserved_for_phase02
+    budget_reference: configs/common.yaml
+    architecture_reference: configs/architecture.yaml
   evaluation:
     require_complete_unique_ids: true
     report_class_language_coverage: true
     group_disjoint_requires_independent_training: true
     filtered_test_requires_manifest_and_compatible_checkpoint: true
   artifacts:
-    root: artifacts_canonical
-    namespace: canonical-v1/benchmark/protocol/stage/fingerprint
+    root: artifacts
+    namespace: canonical-v2/benchmark/protocol/stage/fingerprint
     immutable: true
     completion_record: _artifact.json
     historical_reuse: false
@@ -260,7 +265,7 @@ protocol:
         '2': not_enough_evidence
       source_partition_status: locally_reconstructed_release_correspondence_required
       evidence_availability: training_direct_inverse_documents_only
-      source_config: configs/data_sources.yaml
+      source_config: configs/benchmarks/mr2_e.yaml
     MR2-C:
       task: rumor_verification
       languages:
@@ -272,7 +277,7 @@ protocol:
         '2': not_enough_evidence
       source_partition_status: locally_reconstructed_release_correspondence_required
       evidence_availability: training_direct_inverse_documents_only
-      source_config: configs/data_sources.yaml
+      source_config: configs/benchmarks/mr2_c.yaml
     MR2-Bi:
       task: rumor_verification
       languages:
@@ -285,7 +290,7 @@ protocol:
         '2': not_enough_evidence
       source_partition_status: locally_reconstructed_release_correspondence_required
       evidence_availability: training_direct_inverse_documents_only
-      source_config: configs/data_sources.yaml
+      source_config: configs/benchmarks/mr2_bi.yaml
     M4FC:
       task: verdict_prediction
       languages:
@@ -321,4 +326,4 @@ protocol:
       evidence_availability: training_social_context_observations_only
       official_correspondence: SERVER_REQUIRED_IF_OFFICIAL_SPLITS_CLAIMED
   architecture_version: evigraph-architecture-v2
-  architecture_config: configs/canonical/architecture_v2.json
+  architecture_config: configs/architecture.yaml

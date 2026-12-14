@@ -84,9 +84,17 @@ Production input must match the training-manifest fingerprint. Adding arbitrary 
 | Hybrid weights | Sparse 0.45; dense 0.55; visual 0.25 |
 | Channel normalization | Finite positive scores only; per-query/channel min–max; equal positive scores become 1 |
 | Missing/nonpositive channel | Zero contribution; no weight renormalization |
-| Final evidence count | K=12, or fewer eligible documents |
+| Final evidence count | K=24, or fewer eligible documents |
 | Tie resolution | Fused score descending, then content-derived corpus ID ascending |
 | Vector backend | FAISS or exact PyTorch/NumPy search; synthetic encoders are restricted to scoped tests |
+
+K=24 is the active author-requested protocol amendment. The supplied manuscript
+PDF still specifies K=12 in the method, figure and implementation appendix.
+Those references require the same amendment. All entrypoints read the tracked
+YAML budget; no GPU-dependent evidence count is selected. Changing K preserves
+model tensor dimensions but changes graph inputs and retrieval lineage. Reuse
+of historical K=24 checkpoints still requires matching split IDs, features,
+model definitions, and saved training/evaluation recipes.
 
 Weights need not sum to one; the fused score can reach 1.25 and is not a probability. Candidate expansion fills an eligible per-channel pool and resolves ties at its boundary before deterministic truncation. It does not normalize against a held-out collection. Duplicate documents merge all owners and original atom IDs in sorted provenance; their public corpus/atom ID derives from content. Input order cannot decide duplicate ownership or ranking.
 

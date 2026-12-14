@@ -1,0 +1,112 @@
+schema_version: evigraph-manuscript-v1
+title: 'EviGraph: Evidence–Centric Heterogeneous Graph Reasoning for Bilingual Multimodal Rumor Verification'
+manuscript_sha256: 1f77f24a8bb98cfc8b6dacbd0bd7829d6ee9ec82eb99e9e686156ec870b308c4
+manuscript_pages: 18
+result_values_in_source: false
+execution_amendment:
+  retained_evidence_k: 24
+  manuscript_retained_evidence_k: 12
+  status: AUTHOR_REQUESTED_K24_REQUIRES_MANUSCRIPT_UPDATE
+  checkpoint_reuse: only_after_matching_split_ids_features_architecture_and_saved_recipe
+benchmark_configs:
+  MR2-E: configs/benchmarks/mr2_e.yaml
+  MR2-C: configs/benchmarks/mr2_c.yaml
+  MR2-Bi: configs/benchmarks/mr2_bi.yaml
+  M4FC: configs/benchmarks/m4fc.yaml
+  MCFEND: configs/benchmarks/mcfend.yaml
+reference_partition_counts:
+  MR2-E: [4900, 612, 609]
+  MR2-C: [6132, 766, 763]
+  MR2-Bi: [11032, 1378, 1372]
+  M4FC: [2713, 466, 1382]
+  MCFEND: [2025, 252, 253]
+tables:
+  Table2:
+    description: Monolingual models and slices of a single bilingual checkpoint
+    experiments: [F01, F02, A06]
+    prediction_level: full_system
+    aggregation: per_checkpoint_with_explicit_seed
+  Table3:
+    description: Published MR2 references; protocol equivalence requires independent verification
+    experiments: [G01, G02, G03]
+    category: cross_study_reference
+  Table4:
+    description: Component, relation, and inference controls on MR2-Bi
+    rows:
+      - {name: Full EviGraph, experiment: A06, level: full_system}
+      - {name: Graph branch only, experiment: A06, level: graph_only}
+      - {name: Graph-free multimodal verifier, experiment: D03, level: graph_free}
+      - {name: Claim-text only, experiment: D01, level: graph_free}
+      - {name: w/o retrieved evidence, experiment: D04, level: full_system}
+      - {name: Homogeneous relations, experiment: C01, level: full_system}
+      - {name: w/o claim-evidence relation typing, experiment: C02, level: full_system}
+      - {name: w/o evidence-evidence relations, experiment: C03, level: full_system}
+      - {name: Multimodal verifier (graph-masked), analysis: graph_masked_verifier}
+      - {name: Majority-class baseline, analysis: majority_class}
+      - name: w/o visual-channel evidence
+        status: PENDING_AUTHENTICATED_HISTORICAL_ARTIFACTS
+        historical_recipe: visual_off_graph_only
+      - name: Structural/hash features only
+        status: PENDING_AUTHENTICATED_HISTORICAL_ARTIFACTS
+        historical_recipe: structural_hash_graph_only
+  Table5:
+    description: Controlled graph encoders and weighting/pooling ablations
+    experiments: [A01, A02, A03, A04, A05, B01, B02, B03, A06]
+    prediction_level: full_system
+    aggregation: five_official_seeds_mean_and_sample_sd
+  Table6:
+    description: Fixed-checkpoint overlap filtering
+    experiments: [F01, F02, A06]
+    analysis: filtered_tests
+    combined_criteria: [image_deduplicated, semantic_deduplicated, event_disjoint]
+  Table7:
+    description: External benchmark results with explicit subset and evidence scope
+    experiments: [F03, F04]
+    prediction_level: full_system
+    aggregation: per_checkpoint_with_explicit_seed
+  Table8:
+    description: Full-system evidence deletion
+    experiments: [A06]
+    analysis: attribution
+    flip_interval: wilson_score_z1.96
+    resampling_unit: original_claim
+    random_order: within_claim_mean_over_ten_fixed_seed_permutations
+    random_interval_interpretation: score_formula_approximation_for_averaged_flip_rates
+historical_controls:
+  execution_policy: document_only_no_additional_registered_fits
+  shared:
+    prediction_level: graph_only
+    max_retrieval_hits: 24
+    model_seed: 42
+    hidden_dim: 384
+    layers: 3
+    heads: 4
+    dropout: 0.25
+    graph_epochs: 50
+    graph_batch_size: 64
+    graph_patience: 7
+    learning_rate: 0.0001
+    weight_decay: 0.0001
+    amp: bf16
+    allow_tf32: true
+    cudnn_benchmark: true
+  visual_off_graph_only:
+    original_config_sha256: e0f8f2e78928f2ff8f398c6a6066f2c0b76948e1582fb8ba00dd035b1ead9e83
+    original_training_config_sha256: 19601d19f89fe5f9e49ddeaa434758cc5b5c2c4edda4ff0f480cd071316acf66
+    feature_backend: semantic_hybrid
+    feature_dim: 1040
+    semantic_dim: 1024
+    metadata_dim: 16
+    include_claim_images: false
+    include_visual_evidence: false
+    include_visual_edges: false
+  structural_hash_graph_only:
+    original_config_sha256: 323adaeaafa3bcd74cd63931f5d5f5fe459be5132d20a34446b4c2314e3c4a48
+    original_training_config_sha256: 691807160b7d327f68d95d8678f58b46923dd4080a35f4a9a3a657146de49ca3
+    feature_backend: structural_hash
+    embedding_backend: hashing
+    feature_dim: 96
+    semantic_dim: null
+    metadata_dim: 16
+    declared_evidence_loss_weight: 0.2
+    declared_consistency_loss_weight: 0.01

@@ -71,6 +71,16 @@ def portable_path(value):
     return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.as_posix()
 
 
+def evidence_budget(protocol=None):
+    """Read the retained evidence limit from the resolved protocol or shared YAML."""
+    if protocol is None:
+        protocol = read_yaml(ROOT / "configs/common.yaml")["protocol"]
+    value = protocol["retrieval"]["top_k"]
+    if type(value) is not int or value < 1:
+        raise ValueError("protocol.retrieval.top_k must be a positive integer")
+    return value
+
+
 @contextlib.contextmanager
 def repository_directory():
     previous = Path.cwd()
@@ -164,7 +174,13 @@ def load_config(path):
             raise ValueError("dataset.inputs." + key + " requires an input path")
         else:
             dataset["inputs"][key] = absolute(value, base)
-    for key in ("correspondence", "semantic_embeddings", "groups", "calibration_pairs"):
+    for key in (
+        "correspondence",
+        "semantic_embeddings",
+        "groups",
+        "calibration_pairs",
+        "overlap_annotations",
+    ):
         if dataset.get(key):
             dataset[key] = absolute(dataset[key], base)
     if "m4fc_source" in dataset:
@@ -342,7 +358,7 @@ def load_config(path):
         raise ValueError("execution.experiments must be all, full_model, or a nonempty list of IDs")
     actions = {
         "prepare": {"build", "validate", "overlap", "calibrate", "audit"},
-        "evaluate": {"tables", "validate", "compare"},
+        "evaluate": {"tables", "validate", "compare", "paper"},
         "analyze": {"registered", "annotate", "agreement", "adjudicate"},
         "deploy": {"check", "verify", "cache", "freeze", "backup"},
     }

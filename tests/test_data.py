@@ -623,7 +623,7 @@ def test_batched_retrieval_preserves_filters_ties_multimage_fusion_and_amortizes
         for hit in actual[0]["hits"]
     )
     assert retriever.policy["candidate_pools"] == {"sparse": 500, "dense": 500, "visual": 100}
-    assert len(actual[1]["hits"]) == 12
+    assert len(actual[1]["hits"]) == 24
 
 
 def test_image_prefetch_is_bounded_ordered_and_initializes_model_before_workers(tmp_path):
@@ -1809,7 +1809,7 @@ def test_registered_overlap_thresholds_are_evaluated_without_overwriting_rules(b
     report = verify_overlap_thresholds(pairs, samples, vectors, rules)
     assert report["status"] == "VERIFIED" and report["thresholds_changed"] is False
     assert rules == before and rules["semantic"]["cosine_threshold"] == 0.9
-    assert rules["semantic"]["cross_lingual_cosine_threshold"] == 0.92
+    assert rules["semantic"]["cross_lingual_cosine_threshold"] == 0.90
     assert report["registered_thresholds"]["cosine_threshold"]["precision"] == 1
     assert report["calibration_diagnostic"]["threshold"] == 1
 
@@ -2112,6 +2112,14 @@ def test_restored_prepare_workflow_uses_legacy_resources_and_reuses_completed_in
         module, "initialize_models", lambda config, **kwargs: {name: "a" * 40 for name in MODELS}
     )
     monkeypatch.setattr(retrieval, "build_text_encoder", lambda config: Encoder(1024))
+    monkeypatch.setattr(
+        module.Prepare,
+        "semantic_vectors",
+        lambda self, samples, rules: (
+            HashingTextEncoder(1024).encode([s.claim_text for s in samples]),
+            {"status": "SYNTHETIC_FIXTURE", "model": "test_hashing_encoder"},
+        ),
+    )
     workflow = module.Prepare(config)
     assert workflow.root != workflow.resource_root
     with use_runtime(workflow.runtime):
@@ -2352,3 +2360,63 @@ def test_data_unzip_real_cli_uses_script_directory_and_explains_quota(tmp_path, 
         assert "Reusing existing ZIP" in result.stdout
         assert (checkout / "data/input.txt").read_bytes() == b"actual local bytes"
         assert not (tmp_path / "data").exists()
+
+
+def test_event_candidates_require_human_identity_and_do_not_repartition_training_groups():
+    from protograph_fc.config import read_yaml
+    from protograph_fc.science.overlap import overlap_annotation_items
+
+    samples = [
+        make_sample("a", "train", "First claim", evidence=False),
+        make_sample("b", "test", "Different proposition", evidence=False),
+    ]
+    rules = read_yaml(ROOT / "configs/common.yaml")["dataset"]["overlap"]
+    vectors = np.array([[1.0, 0.0], [0.85, np.sqrt(1 - 0.85**2)]])
+    groups, report = audit_overlap(samples, rules, embeddings=vectors)
+    assert len(groups) == 2 and len(report["event_candidates"]) == 1
+    assert (
+        not report["edges"] and report["equivalence_validation"]["event"]["status"] == "UNVERIFIED"
+    )
+    sheet = list(overlap_annotation_items(samples, report))
+    assert sheet[0]["equivalent"] is None and sheet[0]["human_annotation"] is None
+    assert not {"score", "predicted_label", "label_id"}.intersection(sheet[0])
+    decision = {
+        "left": "a",
+        "right": "b",
+        "kind": "event",
+        "equivalent": True,
+        "human_annotation": True,
+        "annotator_id": "independent-reviewer",
+        "prediction_blind": True,
+    }
+    after, reviewed = audit_overlap(samples, rules, embeddings=vectors, annotations=[decision])
+    assert after == groups
+    assert reviewed["equivalence_validation"]["event"]["status"] == "VERIFIED"
+    assert any(e["signal"] == "validated_event_identity" for e in reviewed["edges"])
+    with pytest.raises(ProtocolError, match="human identity"):
+        audit_overlap(
+            samples,
+            rules,
+            embeddings=vectors,
+            annotations=[{**decision, "human_annotation": False}],
+        )
+
+
+def test_document_content_overlap_hashes_observed_bodies_and_deduplicates_claim_pairs():
+    from protograph_fc.science.overlap import evidence_document_overlap
+
+    samples = [
+        make_sample("a", "train", "first"),
+        make_sample("b", "val", "second"),
+        make_sample("c", "test", "third", evidence=False),
+    ]
+    for i, s in enumerate(samples[:2]):
+        s.evidence[0].text = "Observed shared article body"
+        s.evidence[0].url = f"https://publisher.example/{i}"
+        s.evidence.append(s.evidence[0].model_copy(update={"atom_id": str(i) + "copy"}))
+    report = evidence_document_overlap(samples)
+    pair = report["cross_partition"]["train-val"]
+    assert pair["shared_content_sha256"] == pair["unique_claim_pairs"] == 1
+    assert pair["shared_canonical_urls"] == 0 and pair["pair_ratio"] == 1
+    assert report["claims_with_observed_bodies"] == 2 and report["status"] == "PARTIAL"
+    assert not report["verified_fact_check_identity"]

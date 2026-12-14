@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import collections
 
 import numpy as np
-from protograph_fc.config import portable_path
+from protograph_fc.config import portable_path, evidence_budget
 
 from protograph_fc.science.artifacts import (
     atomic_json,
@@ -16,9 +17,12 @@ from protograph_fc.science.datasets import load_manifest_bundle, read_records
 from protograph_fc.science.retrieval import CanonicalRetriever
 from protograph_fc.schemas import UnifiedSample
 from .artifacts import read_json, validate_result
-from .attribution import deletion_sample, summarize_deletion
+from .attribution import deletion_sample, summarize_deletion, deletion_confidence_intervals
 from .generalization import evaluate_subsets, filtered_subsets, intervene, language_slices
 from .retrieval_evaluation import blinded_annotation, retrieve_channels, retrieval_metrics
+from .statistics import classification_metrics
+from protograph_fc.core import progress_iter
+from protograph_fc.runtime import current_runtime
 
 
 def analysis_rows(kind, primary):
@@ -29,6 +33,7 @@ def analysis_rows(kind, primary):
         )
         if summary["status"] != "COMPLETED":
             return [{"experiment": primary["run_id"], "status": "FAILED_INCOMPLETE", "mean": ""}]
+        wilson = deletion_confidence_intervals(primary["instances"])
         for strategy, stats in summary["strategies"].items():
             for metric, values in stats.items():
                 rows.append(
@@ -38,14 +43,32 @@ def analysis_rows(kind, primary):
                         "metric": metric,
                         "status": "COMPLETED" if values.get("n", 0) else "UNAVAILABLE",
                         "mean": values.get("mean", ""),
-                        "ci_low": values.get("percentile95_ci", ["", ""])[0],
-                        "ci_high": values.get("percentile95_ci", ["", ""])[1],
+                        "ci_low": (
+                            wilson[strategy].get("ci95", ["", ""])
+                            if metric == "flip3"
+                            else values.get("percentile95_ci", ["", ""])
+                        )[0],
+                        "ci_high": (
+                            wilson[strategy].get("ci95", ["", ""])
+                            if metric == "flip3"
+                            else values.get("percentile95_ci", ["", ""])
+                        )[1],
+                        "ci_method": "wilson_score_z1.96"
+                        if metric == "flip3"
+                        else "instance_percentile_bootstrap",
+                        "ci_interpretation": wilson[strategy]["interpretation"]
+                        if metric == "flip3"
+                        else "conditional_instance_uncertainty",
+                        "effective_successes": wilson[strategy].get("effective_successes", "")
+                        if metric == "flip3"
+                        else "",
                         "n_original_instances": values.get("n", 0),
                         "coverage": summary["coverage"],
                         "level": "inference_sensitivity",
                     }
                 )
     elif kind in {"filtered_tests", "language_slices"}:
+        original_metric = primary["evaluations"].get("original", {}).get("metrics")
         for name, values in primary["evaluations"].items():
             metric = values.get("metrics")
             rows.append(
@@ -58,6 +81,25 @@ def analysis_rows(kind, primary):
                     "n": metric["n"] if metric else "",
                     "coverage": values.get("coverage", ""),
                     "level": "filtered_test_existing_checkpoint",
+                    **(
+                        {
+                            "n_test": values.get("original_count"),
+                            "n_removed": len(values["removed_ids"])
+                            if "removed_ids" in values
+                            else None,
+                            "n_retained": values.get("remaining_count"),
+                            "macro_f1_original": original_metric["macro_f1"]
+                            if original_metric
+                            else None,
+                            "delta_macro_f1": metric["macro_f1"] - original_metric["macro_f1"]
+                            if metric and original_metric
+                            else None,
+                            "retained_classes": values.get("classes"),
+                            "retained_languages": values.get("languages"),
+                        }
+                        if kind == "filtered_tests"
+                        else {}
+                    ),
                 }
             )
     elif kind == "retrieval_quality":
@@ -65,6 +107,7 @@ def analysis_rows(kind, primary):
             primary["private_key"],
             primary["annotations"],
             selected_sample_ids=primary["selected_sample_ids"],
+            k=primary.get("top_k"),
             eligible_claims_by_channel=primary.get("eligible_claims_by_channel"),
         )
         if metrics["status"] != "COMPLETED_HUMAN_ANNOTATION":
@@ -78,8 +121,8 @@ def analysis_rows(kind, primary):
             ]
         for channel, values in metrics["channels"].items():
             for name in (
-                "precision_at_12",
-                "evidence_coverage_at_12",
+                f"precision_at_{metrics['top_k']}",
+                f"evidence_coverage_at_{metrics['top_k']}",
                 "verification_useful_rate",
                 "irrelevant_rate",
                 "near_duplicate_rate",
@@ -192,6 +235,8 @@ def execute_analysis(root, config, entry, stage):
         }
     ]
     if stage == "filtered_test_inference":
+        if entry.get("_analysis_version"):
+            target = target / "filtered_revisions" / entry["_analysis_version"]
         protocol, splits = load_manifest_bundle(entry["manifests"])
         if not entry.get("overlap_audit") or not entry.get("threshold_provenance"):
             raise ValueError(
@@ -206,6 +251,7 @@ def execute_analysis(root, config, entry, stage):
             audit,
             threshold_provenance=entry["threshold_provenance"],
             event_definition=entry.get("event_definition"),
+            require_human_validation=True,
         )
         predictions = read_records(result_path / "system_predictions.jsonl")
         primary = {
@@ -232,13 +278,22 @@ def execute_analysis(root, config, entry, stage):
             diagnostic=diagnostic,
         )
         return
-    system, data, _ = load_system(root, config)
+    system, data, protocol = load_system(root, config)
     if stage == "deletion_evaluation":
         records = [
             deletion_sample(
-                UnifiedSample.model_validate(r["sample"]), r["hits"], system, seed=config["seed"]
+                UnifiedSample.model_validate(r["sample"]),
+                r["hits"],
+                system,
+                seed=config["seed"],
+                top_k=evidence_budget(protocol),
             )
-            for r in data["test"]
+            for r in progress_iter(
+                data["test"],
+                enabled=current_runtime().progress,
+                desc="Evidence deletion",
+                unit="claim",
+            )
         ]
         publish_analysis(
             target / "attribution",
@@ -251,7 +306,12 @@ def execute_analysis(root, config, entry, stage):
     elif stage == "integrity_inference":
         docs = read_records(Path(entry["indexes"]) / "doc_store.jsonl")
         records = []
-        for row in data["test"]:
+        for row in progress_iter(
+            data["test"],
+            enabled=current_runtime().progress,
+            desc="Integrity and component controls",
+            unit="claim",
+        ):
             sample = UnifiedSample.model_validate(row["sample"])
             original = system(sample, row["hits"])
             interventions = {}
@@ -262,6 +322,7 @@ def execute_analysis(root, config, entry, stage):
                 "same_event_excluded",
                 "random_replacement",
                 "source_identity_masked",
+                "graph_masked_verifier",
             ):
                 try:
                     other, hits = intervene(
@@ -272,7 +333,11 @@ def execute_analysis(root, config, entry, stage):
                         training_documents=docs,
                         event_definition=entry.get("event_definition"),
                     )
-                    outcome = system(other, hits, metadata_only=kind == "metadata_only")
+                    outcome = (
+                        system(other, hits, graph_masked=True)
+                        if kind == "graph_masked_verifier"
+                        else system(other, hits, metadata_only=kind == "metadata_only")
+                    )
                     if kind == "identifier_permutation" and not np.allclose(
                         original["probabilities"], outcome["probabilities"], atol=1e-6
                     ):
@@ -292,6 +357,7 @@ def execute_analysis(root, config, entry, stage):
                     "interventions": interventions,
                 }
             )
+        controls = inference_control_results(data, records, config["classes"])
         publish_analysis(
             target / "integrity",
             "integrity",
@@ -299,6 +365,7 @@ def execute_analysis(root, config, entry, stage):
                 "run_id": config["run_id"],
                 "instances": records,
                 "canonical_source_result": validated["run_id"],
+                "paper_controls": controls,
             },
             sources=sources,
             subset=config["data_scope"] == "subset",
@@ -308,14 +375,66 @@ def execute_analysis(root, config, entry, stage):
         raise ValueError("Unknown analysis stage")
 
 
+def inference_control_results(data, records, classes):
+    """Table 4 controls use the bound training labels and unchanged test instances."""
+    train = collections.Counter(row["label_id"] for row in data["train"])
+    if not train:
+        raise ValueError("A majority baseline requires a nonempty bound training partition")
+    majority = min(range(classes), key=lambda c: (-train[c], c))
+    majority_rows, masked_rows = [], []
+    lookup = {r["sample_id"]: r for r in records}
+    for row in data["test"]:
+        sample = UnifiedSample.model_validate(row["sample"])
+        base = {"sample_id": sample.sample_id, "label_id": sample.label_id}
+        majority_rows.append(
+            {
+                **base,
+                "probabilities": [float(c == majority) for c in range(classes)],
+                "predicted_label_id": majority,
+            }
+        )
+        outcome = lookup[sample.sample_id]["interventions"].get("graph_masked_verifier", {})
+        if outcome.get("status") == "COMPLETED":
+            p = outcome["probabilities"]
+            masked_rows.append(
+                {**base, "probabilities": p, "predicted_label_id": int(np.argmax(p))}
+            )
+    controls = {
+        "majority_class": {
+            "status": "COMPLETED",
+            "prediction_level": "training_majority_baseline",
+            "selected_label": majority,
+            "training_class_counts": dict(train),
+            "selection_rule": "training frequency; lowest class index breaks ties",
+            "predictions": majority_rows,
+            "metrics": classification_metrics(majority_rows, classes),
+        }
+    }
+    controls["graph_masked_verifier"] = {
+        "status": "COMPLETED"
+        if len(masked_rows) == len(data["test"])
+        else "BLOCKED_INCOMPLETE_INFERENCE",
+        "prediction_level": "verifier_component_graph_masked",
+        "mask_policy": "zero projected graph representation; suppress graph summary; pV only; no retraining",
+        "predictions": masked_rows,
+        "metrics": classification_metrics(masked_rows, classes)
+        if len(masked_rows) == len(data["test"])
+        else None,
+    }
+    return controls
+
+
 def execute_retrieval(root, entry, *, size=200, seed=13, diagnostic=False):
     protocol, splits = load_manifest_bundle(entry["manifests"])
     from .retrieval_evaluation import stratified_sample
     from .recovery import publish_json_once, publish_jsonl_once
 
     samples = stratified_sample(splits["test"], size=size, seed=seed)
-    retrieval = retrieve_channels(lambda: CanonicalRetriever(entry["indexes"], protocol), samples)
-    annotation = blinded_annotation(samples, retrieval, size=size, seed=seed)
+    k = evidence_budget(protocol)
+    retrieval = retrieve_channels(
+        lambda: CanonicalRetriever(entry["indexes"], protocol), samples, k=k
+    )
+    annotation = blinded_annotation(samples, retrieval, size=size, seed=seed, k=k)
     target = Path(root) / "analyses/retrieval_annotation"
     target.mkdir(parents=True, exist_ok=True)
     publish_jsonl_once(target / "annotator_a.jsonl", annotation["public_items"])

@@ -83,7 +83,7 @@ Duplicate filtering does not claim semantic near-duplicate detection without cal
 
 Implementation: `attribution.deletion_sample`, `runtime.RebuildingSystem`, `analysis.execute_analysis`. The predictor accepts only a sample and a retained subset of original hits; no retrieval callback exists. Canonical sample evidence is cleared, and every intervention constructs a fresh graph, source nodes/edges, node features, graph embedding/logits, verifier text, graph-conditioned verifier prediction and the same .30/.70 argmax policy. Frozen model weights may be reused, but no original graph/source/feature output is reused as an intervened output.
 
-Freeze the unique original K≤12 candidate records and their hash. Store original predicted class c=argmax p(0). Rankings are: (1) reproducible random permutations; (2) descending observed fused retrieval score, missing score zero; (3) descending actual exported beta aligned by atom ID; (4) descending initial leave-one-out influence p_c(0)−p_c(E\{e}). LOO is computed once from the original set, not dynamically reranked. Score ties resolve by lexicographic stable atom ID.
+Freeze the unique original K≤24 candidate records and their hash. Store original predicted class c=argmax p(0). Rankings are: (1) reproducible random permutations; (2) descending observed fused retrieval score, missing score zero; (3) descending actual exported beta aligned by atom ID; (4) descending initial leave-one-out influence p_c(0)−p_c(E\{e}). LOO is computed once from the original set, not dynamically reranked. Score ties resolve by lexicographic stable atom ID.
 
 For a fixed order and n>0 candidates, p_c(r) is the full-system probability of original class c after removing the first r items, r=0..n. No replacement retrieval or candidate re-scoring occurs. Store every full probability vector, original-class curve, removal order and removed fractions r/n. Shared original records remain immutable. Orphan source nodes and verifier evidence text disappear through reconstruction; the integration test verifies both.
 
@@ -94,7 +94,9 @@ For a fixed order and n>0 candidates, p_c(r) is the full-system probability of o
 
 Fewer than three candidates use all available evidence at Top-3 and disclose n. Empty evidence is `UNAVAILABLE_EMPTY_EVIDENCE`, not an artificial zero-drop observation. Preserve empty/failed counts and coverage. Missing/invalid trajectories cannot be marked completed. Primary curves are revalidated and summary metrics recomputed before table export.
 
-Default random permutations=10. Each RNG seed derives from canonical seed, original sample ID and permutation index. Average their metrics **within the original instance**, then bootstrap instances. Five-seed aggregation keeps those same original instance IDs paired and separates seed variability from instance uncertainty. Optional group resampling is available for paired classification comparisons; attribution instance intervals do not claim event-aware coverage if groups are unavailable.
+Default random permutations=10. Each RNG seed derives from canonical seed, original sample ID and permutation index. Average their metrics **within the original instance**. Table 8 uses the Wilson score formula with z=1.96 for Flip@3 at each checkpoint, with N equal to the number of original nonempty-evidence claims. The random-order row applies that formula to the mean of within-claim flip fractions, as in the manuscript convention. This is a score-formula approximation for averaged outcomes, not an exact binomial interval. Exports disclose fractional effective successes and retain per-permutation Wilson intervals plus conditional instance bootstrap summaries for assessment. N is never multiplied by permutations or model seeds. The [NIST Wilson formula](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm) is implemented and independently tested by inversion of the score test.
+
+Five-seed aggregation keeps those same original instance IDs paired and separates seed variability from instance uncertainty. Optional group resampling is available for paired classification comparisons; attribution instance intervals do not claim event-aware coverage if groups are unavailable.
 
 The original predicted class can differ between model seeds and remains fixed within each seed's trajectory. Rankings can differ by trained seed; reference evidence availability must remain matched. Full-system deletion is an inference intervention, not independent retraining and not a causal or factual-correctness guarantee for attention weights.
 
@@ -122,7 +124,7 @@ Unrounded values persist in result/metric/aggregate JSON. Only final table expor
 
 Prepare approximately 200 MR2-Bi test claims with configurable sample size and fixed seed 13. Sampling round-robins language × true-class strata; it estimates equal-stratum sample quality, not an unweighted population prevalence. Store selected IDs, actual size, private sampling labels and per-channel image eligibility. No test performance selects claims or thresholds.
 
-Run BM25-only, BGE-M3-only, CLIP-only and canonical hybrid over the same physical training-only indexes. Channel-only search retains candidates actually returned by that channel; canonical hybrid remains .45/.55/.25 with the positive per-query normalization, missing-zero policy and K=12. CLIP uses existing decodable/local claim-image availability as recorded; claims with no returned image hits still count in the eligible denominator. Report image availability limits, not a CLIP score over text-only claims.
+Run BM25-only, BGE-M3-only, CLIP-only and canonical hybrid over the same physical training-only indexes. Channel-only search retains candidates actually returned by that channel; canonical hybrid remains .45/.55/.25 with the positive per-query normalization, missing-zero policy and K=24. CLIP uses existing decodable/local claim-image availability as recorded; claims with no returned image hits still count in the eligible denominator. Report image availability limits, not a CLIP score over text-only claims.
 
 Annotators A and B receive separate blank sheets, the same shuffled opaque claim/evidence pair IDs, claim text/image references and evidence text/image references. Retrieval channel, rank, model decision and gold verdict are absent from public sheets. Keep private_key.json away from annotators. No script creates human judgments or fills blanks with model outputs.
 
@@ -135,7 +137,7 @@ Annotate independently:
 
 Record a human annotator ID, `human_annotation=true`, uncertainty notes and all required fields. The agreement command computes exact agreement and nominal Cohen kappa independently for each field; constant-category kappa is undefined and stays null. It exports disagreements for a human adjudicator. Adjudicated rows remain human-labeled, preserve independent inputs and identify the adjudicator in provenance/notes. Do not describe model labels as human ground truth.
 
-P@12 is relevant returned items divided by 12, averaged over eligible claims, so unfilled slots count as failures. Evidence coverage@12 is the fraction with at least one verification-useful item, not corpus recall. Utility/irrelevant/near-duplicate rates divide by actual returned annotated items and disclose that count. Annotation-dependent metrics stay pending until every expected pair is complete. Report per-channel contribution as overlap of hybrid top-12 items with channel-only top-12, not causal attribution. Downstream classification is a different analysis.
+P@24 is relevant returned items divided by 24, averaged over eligible claims, so unfilled slots count as failures. Evidence coverage@24 is the fraction with at least one verification-useful item, not corpus recall. Utility/irrelevant/near-duplicate rates divide by actual returned annotated items and disclose that count. Annotation-dependent metrics stay pending until every expected pair is complete. Report per-channel contribution as overlap of hybrid top-24 items with channel-only top-24, not causal attribution. The annotation package records its K; a legacy key without that field is not reinterpreted silently. Downstream classification is a different analysis.
 
 
 ## Configuration and execution contract
@@ -180,8 +182,9 @@ Overlap diagnostic defaults are explicitly uncalibrated; a publication claim
 requires independent development provenance, not test-score selection.
 
 Table generation reads validated predictions/checkpoints, requires every seed
-for complete aggregates, and preserves missing/failed/blocked statuses. Tables
-are generated only when requested. Statistics exports use unique content-based
+for complete aggregates, and preserves missing/failed/blocked statuses. Data
+tables are exported after preparation; result tables follow evaluation and
+analysis. Statistics exports use unique content-based
 snapshot directories, preserving earlier reports.
 
 Windows, Linux and GPU servers share `python script/function.py configs/benchmarks/NAME.yaml`.
@@ -193,3 +196,46 @@ complete five-seed aggregate. `execution.limit_per_split` creates `debug_subset`
 artifacts that cannot certify full benchmark tables. Local fixtures remain
 explicitly synthetic. Neither partial execution nor a different machine adds
 an experiment to the registration.
+
+## Manuscript tables
+
+`configs/paper.yaml` identifies the supplied 18-page manuscript by SHA-256 and
+maps its tables to validated primary artifacts. The active execution amendment
+sets K=24; the supplied PDF still says K=12. The mapping does not supply scores.
+
+| Table | Source and reporting contract |
+|---|---|
+| 1 | Actual bound split IDs, counts, classes, languages and comparison to the manuscript counts |
+| 2 | F01, F02 and A06 per checkpoint/seed, plus English/Chinese slices of the same A06 bilingual predictions |
+| 3 | G01–G03 prior-work references; protocol equivalence remains unverified without matched reproductions |
+| 4 | Registered component/relation runs, graph-only predictions, graph-masked verifier inference and training-majority control |
+| 5 | A01–A06 and B01–B03; Accuracy, Macro-F1 and NR/R/U F1 mean ± sample SD over all five official seeds |
+| 6 | Fixed-checkpoint overlap filtering; original/removed/retained N, class/language counts, Macro-F1 and paired change |
+| 7 | F03/F04 with explicit external-benchmark subset and evidence policy |
+| 8 | A06 full-system deletion, unique-claim N, recorded orders/curves and Wilson Flip@3 intervals |
+| A3 | Stream-verified corpus composition and training-owner validation, not counts copied from the manuscript |
+| A4 | Configured overlap rules and empirical validation status, kept distinct |
+
+Each export is a sealed content-addressed bundle containing CSV, JSON and LaTeX
+tables, `paper_tables.json`, `paper_manifest.json`, and source hashes. Numeric
+values retain full precision; only display columns are rounded. A missing or
+invalid run has an explicit pending/blocked status and blank metrics. No
+checkpoint or seed is selected by its test score. To collect available profiles,
+set `evaluate.action: paper` in any benchmark YAML and run
+`python script/evaluate.py configs/benchmarks/mr2_bi.yaml`.
+
+The two historical Table 4 controls have recovered recipes but lack authenticated
+predictions/checkpoint manifests in this source release. Both are **graph-only**,
+K=24, seed 42. The visual-off recipe uses 1,024 semantic plus 16 metadata features
+and disables claim images, visual evidence and visual edges. The structural/hash
+recipe uses hashing with a total feature width of 96. Their configuration hashes
+and remaining settings are recorded in `configs/paper.yaml`. They are not relabeled
+as independently trained canonical full-system results. Their table rows remain
+pending until the original artifacts can be authenticated; no extra fits are
+added to the 27-configuration registry. Metadata-only inference is a separate
+diagnostic and cannot fill the structural/hash trained-baseline row.
+
+The graph-masked verifier control uses the selected A06 verifier checkpoint,
+zeros the projected graph representation, suppresses graph summaries, and reports
+pV alone. The majority baseline chooses its label from training frequencies,
+breaking ties by the lowest task-class index. Both preserve every bound test ID.

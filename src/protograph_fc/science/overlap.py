@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import collections
 import copy
+import hashlib
 import random
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -99,7 +100,7 @@ def document_key(url: str | None) -> str:
 
 
 def audit_overlap(
-    samples, rules: dict, *, embeddings=None, embedding_provider=None
+    samples, rules: dict, *, embeddings=None, embedding_provider=None, annotations=()
 ) -> tuple[list[dict], dict]:
     """Full threshold scan in bounded matrix blocks, not an approximate top-k proof."""
     samples = sorted(samples, key=lambda s: s.sample_id)
@@ -110,14 +111,16 @@ def audit_overlap(
     hash_cache, phash_cache = {}, {}
     missing_images, invalid_images = [], []
     edges = []
+    event_candidates = []
     observed_edges = set()
 
-    def connect(a, b, signal, score=None):
+    def connect(a, b, signal, score=None, *, grouping=True):
         a, b = sorted((a, b))
         if a == b or (a, b, signal) in observed_edges:
             return
         observed_edges.add((a, b, signal))
-        groups.union(a, b)
+        if grouping:
+            groups.union(a, b)
         signals[signal] += 1
         edges.append(
             {
@@ -189,6 +192,7 @@ def audit_overlap(
         minimum = min(
             rules["semantic"]["cosine_threshold"],
             rules["semantic"]["cross_lingual_cosine_threshold"],
+            rules.get("event", {}).get("cosine_threshold", 1.0),
         )
         for start in range(0, len(samples), block):
             scores = vectors[start : start + block] @ vectors.T
@@ -197,6 +201,15 @@ def audit_overlap(
                 b = int(b)
                 if a >= b:
                     continue
+                score = float(scores[a - start, b])
+                if rules.get("event") and score >= rules["event"]["cosine_threshold"]:
+                    event_candidates.append(
+                        {
+                            "left": samples[a].sample_id,
+                            "right": samples[b].sample_id,
+                            "score": score,
+                        }
+                    )
                 cross_lingual = samples[a].language != samples[b].language
                 threshold = rules["semantic"][
                     "cross_lingual_cosine_threshold" if cross_lingual else "cosine_threshold"
@@ -211,6 +224,27 @@ def audit_overlap(
                         float(scores[a - start, b]),
                     )
         semantic_status = "EXECUTED"
+    verification = validate_overlap_annotations(
+        samples,
+        edges,
+        event_candidates,
+        annotations,
+        semantic_executed=semantic_status == "EXECUTED",
+    )
+    positions = {s.sample_id: i for i, s in enumerate(samples)}
+    for row in verification.pop("verified_edges"):
+        connect(positions[row["left"]], positions[row["right"]], row["signal"], grouping=False)
+        if (
+            row["signal"] == "validated_semantic_duplicate"
+            and samples[positions[row["left"]]].language
+            != samples[positions[row["right"]]].language
+        ):
+            connect(
+                positions[row["left"]],
+                positions[row["right"]],
+                "validated_cross_lingual_duplicate",
+                grouping=False,
+            )
     members = collections.defaultdict(list)
     for i, sample in enumerate(samples):
         members[groups.find(i)].append(sample)
@@ -235,13 +269,19 @@ def audit_overlap(
         "signals": dict(signals),
         "edges": edges,
         "semantic_status": semantic_status,
+        "event_candidates": event_candidates,
+        "equivalence_validation": verification,
+        "document_content_overlap": evidence_document_overlap(samples),
         "missing_image_ids": sorted(set(missing_images)),
         "invalid_images": invalid_images,
         "threshold_selection": rules["selection_basis"],
         "event_semantics": "operational_overlap_components; semantic similarity is not proof of identical events or translation",
     }
     report["cross_partition"] = cross_partition_overlap(
-        samples, edges, semantic_executed=semantic_status == "EXECUTED"
+        samples,
+        [*edges, *({**p, "signal": "event_semantic_candidate"} for p in event_candidates)],
+        semantic_executed=semantic_status == "EXECUTED",
+        equivalence_validation=verification,
     )
     for pair in report["cross_partition"].values():
         for signal in ("exact_image_sha256", "perceptual_image"):
@@ -253,7 +293,184 @@ def audit_overlap(
     return result, report
 
 
-def cross_partition_overlap(samples, edges, *, semantic_executed):
+def validate_overlap_annotations(
+    samples, edges, event_candidates, annotations, *, semantic_executed
+):
+    """Authenticate human pair decisions independently of downstream predictions."""
+    annotations = list(annotations)
+    ids = {s.sample_id for s in samples}
+    candidates = {
+        "semantic": {
+            tuple(sorted((e["left"], e["right"])))
+            for e in edges
+            if e["signal"] in {"semantic_near_duplicate", "cross_lingual_semantic_candidate"}
+        },
+        "event": {tuple(sorted((e["left"], e["right"]))) for e in event_candidates},
+    }
+    decisions = {"semantic": {}, "event": {}}
+    verified = []
+    for row in annotations:
+        kind = row.get("kind")
+        if (
+            kind not in decisions
+            or row.get("human_annotation") is not True
+            or not row.get("annotator_id")
+            or row.get("prediction_blind") is not True
+            or type(row.get("equivalent")) is not bool
+        ):
+            raise ProtocolError(
+                "Overlap annotations require kind, human identity, prediction blindness and a boolean decision"
+            )
+        left, right = row.get("left"), row.get("right")
+        if left not in ids or right not in ids or left == right:
+            raise ProtocolError("Overlap annotation IDs must identify two audited samples")
+        pair = tuple(sorted((left, right)))
+        if pair in decisions[kind]:
+            raise ProtocolError(
+                "Duplicate pair decision; supply one adjudicated annotation per kind/pair"
+            )
+        decisions[kind][pair] = row["equivalent"]
+        if row["equivalent"]:
+            verified.append(
+                {
+                    "left": pair[0],
+                    "right": pair[1],
+                    "signal": "validated_semantic_duplicate"
+                    if kind == "semantic"
+                    else "validated_event_identity",
+                }
+            )
+    result = {
+        "verified_edges": verified,
+        "annotations_fingerprint": fingerprint(list(annotations)),
+        "event_identity_claim": "human_validated_pairs_only",
+    }
+    for kind, pairs in candidates.items():
+        ordered = {sid: i for i, sid in enumerate(sorted(ids))}
+        components = Components(len(ordered))
+        for (left, right), equivalent in decisions[kind].items():
+            if equivalent:
+                components.union(ordered[left], ordered[right])
+        if any(
+            not equivalent and components.find(ordered[left]) == components.find(ordered[right])
+            for (left, right), equivalent in decisions[kind].items()
+        ):
+            raise ProtocolError("Human pair decisions contradict transitive equivalence")
+        missing = pairs - set(decisions[kind])
+        result[kind] = {
+            "status": "VERIFIED"
+            if semantic_executed and not missing and decisions[kind]
+            else "PARTIAL"
+            if decisions[kind]
+            else "UNVERIFIED",
+            "candidate_pairs": len(pairs),
+            "reviewed_pairs": len(decisions[kind]),
+            "unreviewed_candidates": len(missing),
+            "positive_pairs": sum(decisions[kind].values()),
+            "negative_pairs": sum(not v for v in decisions[kind].values()),
+        }
+    return result
+
+
+def overlap_annotation_items(samples, report):
+    by_id = {s.sample_id: s for s in samples}
+    pairs = [
+        ("semantic", e)
+        for e in report["edges"]
+        if e["signal"] in {"semantic_near_duplicate", "cross_lingual_semantic_candidate"}
+    ]
+    pairs.extend(("event", e) for e in report.get("event_candidates", []))
+    for kind, pair in pairs:
+        left, right = by_id[pair["left"]], by_id[pair["right"]]
+        yield {
+            "kind": kind,
+            "left": left.sample_id,
+            "right": right.sample_id,
+            "left_text": left.claim_text,
+            "right_text": right.claim_text,
+            "left_images": left.claim_image_paths,
+            "right_images": right.claim_image_paths,
+            "equivalent": None,
+            "human_annotation": None,
+            "annotator_id": "",
+            "prediction_blind": None,
+        }
+
+
+def evidence_document_overlap(samples):
+    """Measure reuse of observed evidence bodies; availability limits remain explicit."""
+    documents = collections.defaultdict(lambda: collections.defaultdict(set))
+    urls = collections.defaultdict(lambda: collections.defaultdict(set))
+    claim_documents = collections.defaultdict(set)
+    covered = set()
+    from .retrieval import _annotation_flag
+
+    for sample in samples:
+        for atom in sample.evidence:
+            if (
+                atom.source_type == "claim"
+                or atom.atom_type == "claim_sentence"
+                or _annotation_flag(atom.metadata)
+                or _annotation_flag(atom.provenance)
+            ):
+                continue
+            origin = atom.metadata.get("evidence_origin") or atom.provenance.get("origin")
+            if origin not in {
+                "training_associated_document",
+                "training_social_context_observation",
+                "independent_external_document",
+            }:
+                continue
+            text = atom.text or ""
+            if not text:
+                continue
+            key = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            documents[key][sample.split].add(sample.sample_id)
+            claim_documents[sample.sample_id].add(key)
+            canonical = document_key(atom.url)
+            if canonical:
+                urls[canonical][sample.split].add(sample.sample_id)
+            covered.add(sample.sample_id)
+    result = {}
+    for left, right in (("train", "val"), ("train", "test"), ("val", "test")):
+        shared = [g for g in documents.values() if g[left] and g[right]]
+        pair_count, affected_left, affected_right = 0, set(), set()
+        for sample in samples:
+            if sample.split != left:
+                continue
+            neighbors = set()
+            for key in claim_documents[sample.sample_id]:
+                neighbors.update(documents[key][right])
+            if neighbors:
+                affected_left.add(sample.sample_id)
+                affected_right.update(neighbors)
+                pair_count += len(neighbors)
+        left_n = sum(s.split == left for s in samples)
+        right_n = sum(s.split == right for s in samples)
+        denominator = left_n * right_n
+        result[left + "-" + right] = {
+            "shared_content_sha256": len(shared),
+            "unique_claim_pairs": pair_count,
+            "pair_ratio": pair_count / denominator if denominator else None,
+            "affected_left": len(affected_left),
+            "affected_right": len(affected_right),
+            "left_exposure_ratio": len(affected_left) / left_n if left_n else None,
+            "right_exposure_ratio": len(affected_right) / right_n if right_n else None,
+            "shared_canonical_urls": sum(bool(g[left] and g[right]) for g in urls.values()),
+        }
+    return {
+        "status": "PARTIAL" if covered else "UNVERIFIED",
+        "hash_basis": "prepared observable document text encoded as UTF-8",
+        "claims_with_observed_bodies": len(covered),
+        "claims": len(samples),
+        "cross_partition": result,
+        "used_for_group_assignment": False,
+        "verified_fact_check_identity": False,
+        "interpretation": "document reuse diagnostic; shared retrieval is not itself verified label leakage",
+    }
+
+
+def cross_partition_overlap(samples, edges, *, semantic_executed, equivalence_validation=None):
     """Report unique direct pairs and exposure ratios, not spanning-tree edges.
 
     Pair ratios use all possible left/right pairs; exposure ratios use the
@@ -268,6 +485,10 @@ def cross_partition_overlap(samples, edges, *, semantic_executed):
         "provided_event_id",
         "provided_translation_group",
         "shared_fact_check_document",
+        "event_semantic_candidate",
+        "validated_semantic_duplicate",
+        "validated_cross_lingual_duplicate",
+        "validated_event_identity",
     )
     partitions = {s.sample_id: s.split for s in samples}
     counts = collections.Counter(partitions.values())
@@ -278,7 +499,12 @@ def cross_partition_overlap(samples, edges, *, semantic_executed):
         for signal in signals:
             available = bool(samples) and (
                 semantic_executed
-                or signal not in {"semantic_near_duplicate", "cross_lingual_semantic_candidate"}
+                or signal
+                not in {
+                    "semantic_near_duplicate",
+                    "cross_lingual_semantic_candidate",
+                    "event_semantic_candidate",
+                }
             )
             field = {
                 "provided_event_id": "event_id",
@@ -290,6 +516,11 @@ def cross_partition_overlap(samples, edges, *, semantic_executed):
             )
             if field:
                 available = bool(field_coverage)
+            validation = None
+            if signal.startswith("validated_"):
+                kind = "event" if signal == "validated_event_identity" else "semantic"
+                validation = (equivalence_validation or {}).get(kind, {})
+                available = bool(validation.get("reviewed_pairs"))
             pairs = set()
             for edge in edges:
                 if edge["signal"] != signal:
@@ -316,7 +547,12 @@ def cross_partition_overlap(samples, edges, *, semantic_executed):
                 else None,
                 "execution_status": "VERIFIED" if available else "UNVERIFIED",
                 "metadata_coverage_samples": field_coverage if field else None,
+                "evidence_level": "human_pair_decision"
+                if signal.startswith("validated_")
+                else "observed_or_candidate_signal",
             }
+            if validation is not None:
+                rows[signal]["execution_status"] = validation.get("status", "UNVERIFIED")
             if field and field_coverage and field_coverage != len(samples):
                 rows[signal]["execution_status"] = "PARTIAL"
         output[left + "-" + right] = {
@@ -421,7 +657,10 @@ def publish_overlap(
     embedding_provider=None,
     embedding_provenance=None,
     regroup=False,
+    annotations=(),
+    calibration_pairs=(),
 ):
+    samples = sorted(samples, key=lambda s: s.sample_id)
     if (
         regroup
         and protocol["benchmark"] == "M4FC"
@@ -434,7 +673,14 @@ def publish_overlap(
             "M4FC disjoint retraining must start from the original English imbalanced variant in every partition"
         )
     groups, report = audit_overlap(
-        samples, rules, embeddings=embeddings, embedding_provider=embedding_provider
+        samples,
+        rules,
+        embeddings=embeddings,
+        embedding_provider=embedding_provider,
+        annotations=annotations,
+    )
+    report["threshold_validation"] = verify_overlap_thresholds(
+        calibration_pairs, samples, embeddings, rules
     )
     report["embedding_provenance"] = embedding_provenance or {
         "status": "NOT_PRETRAINED_MODEL_VERIFIED"
@@ -445,6 +691,8 @@ def publish_overlap(
             "rules": rules,
             "groups": groups,
             "embedding_provenance": report["embedding_provenance"],
+            "annotations": report["equivalence_validation"],
+            "threshold_validation": report["threshold_validation"],
         }
     )
     target = namespace(artifact_root, protocol, "overlap", identity)
@@ -462,6 +710,9 @@ def publish_overlap(
             write_jsonl(stage / "groups.jsonl", groups)
             atomic_json(stage / "audit_report.json", report)
             atomic_json(stage / "rules.json", rules)
+            write_jsonl(
+                stage / "annotation_candidates.jsonl", overlap_annotation_items(samples, report)
+            )
     if regroup:
         if report["semantic_status"] != "EXECUTED":
             raise ProtocolError(
@@ -501,7 +752,16 @@ def publish_overlap(
             splits,
             report,
             artifact_root=artifact_root,
-            source_fingerprints={"source_protocol": protocol["fingerprint"], "overlap": identity},
+            source_fingerprints={
+                "source_protocol": protocol["fingerprint"],
+                "overlap": fingerprint(
+                    {
+                        "rules": rules,
+                        "groups": groups,
+                        "embedding_provenance": report["embedding_provenance"],
+                    }
+                ),
+            },
         )
     return target, None
 
@@ -578,15 +838,16 @@ def verify_overlap_thresholds(pairs, samples, vectors, rules):
                 **pair,
                 "cosine": float(vectors[a] @ vectors[b]),
                 "cross_lingual": left.language != right.language,
+                "kind": pair.get("kind", "semantic"),
             }
         )
     try:
-        suggestion = calibrate_semantic_threshold(measured)
+        suggestion = calibrate_semantic_threshold([p for p in measured if p["kind"] == "semantic"])
     except ProtocolError as exc:
         suggestion = {"status": "UNVERIFIED", "reason": str(exc)}
     evaluations = {}
     for cross, key in ((False, "cosine_threshold"), (True, "cross_lingual_cosine_threshold")):
-        subset = [p for p in measured if p["cross_lingual"] == cross]
+        subset = [p for p in measured if p["cross_lingual"] == cross and p["kind"] == "semantic"]
         threshold = rules["semantic"][key]
         tp = sum(p["same_group"] and p["cosine"] >= threshold for p in subset)
         fp = sum(not p["same_group"] and p["cosine"] >= threshold for p in subset)
@@ -609,6 +870,26 @@ def verify_overlap_thresholds(pairs, samples, vectors, rules):
             if positives and negatives and precision is not None and precision >= 0.95
             else ("PARTIAL" if subset else "UNVERIFIED"),
         }
+    event_pairs = [p for p in measured if p["kind"] == "event"]
+    event_cutoff = rules.get("event", {}).get("cosine_threshold")
+    event = {"status": "UNVERIFIED", "pairs": len(event_pairs), "threshold": event_cutoff}
+    if event_pairs and event_cutoff is not None:
+        tp = sum(p["same_group"] and p["cosine"] >= event_cutoff for p in event_pairs)
+        fp = sum(not p["same_group"] and p["cosine"] >= event_cutoff for p in event_pairs)
+        positives = sum(p["same_group"] for p in event_pairs)
+        negatives = len(event_pairs) - positives
+        precision = tp / (tp + fp) if tp + fp else None
+        event.update(
+            status="VERIFIED"
+            if positives and negatives and precision is not None and precision >= 0.95
+            else "PARTIAL",
+            tp=tp,
+            fp=fp,
+            fn=sum(p["same_group"] and p["cosine"] < event_cutoff for p in event_pairs),
+            precision=precision,
+            positive_pairs=positives,
+            negative_pairs=negatives,
+        )
     return {
         "status": "VERIFIED"
         if all(v["status"] == "VERIFIED" for v in evaluations.values())
@@ -619,6 +900,7 @@ def verify_overlap_thresholds(pairs, samples, vectors, rules):
         "thresholds_changed": False,
         "test_sample_ids_used": False,
         "event_ground_truth_certified": False,
+        "event_validation": event,
     }
 
 

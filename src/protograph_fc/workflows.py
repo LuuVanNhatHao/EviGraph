@@ -216,6 +216,34 @@ class Workflow:
         )
         return self.registry
 
+    def export_paper(self, *, data_only=False, collect=False):
+        from .experiments.paper import export_paper_tables, manuscript_contract
+
+        instances = [self]
+        if collect:
+            for benchmark, path in manuscript_contract()["benchmark_configs"].items():
+                if benchmark == self.benchmark:
+                    continue
+                config = load_config(ROOT / path)
+                config["paths"] = copy.deepcopy(self.config["paths"])
+                instances.append(Workflow(config))
+        contexts = [
+            {
+                "benchmark": instance.benchmark,
+                "registry": instance.registry,
+                "root": instance.root,
+                "catalog": instance.catalog(),
+                "overlap_rules": instance.config["dataset"]["overlap"],
+            }
+            for instance in instances
+        ]
+        output = Path(self.config["paths"]["run"]) / "paper" if collect else self.root / "paper"
+        target = export_paper_tables(contexts, output, data_only=data_only)
+        return {
+            "path": portable_path(target),
+            "manifest": portable_path(target / "paper_manifest.json"),
+        }
+
     def initialize(self):
         self.runtime = preflight(self.config)
         self.root.mkdir(parents=True, exist_ok=True)
@@ -552,7 +580,14 @@ class Prepare(Workflow):
                 if samples
                 else (None, {"status": "UNVERIFIED", "reason": "No local MR2 inputs"})
             )
-            groups, overlap = audit_overlap(samples, rules, embeddings=vectors)
+            annotations = (
+                read_records(dataset["overlap_annotations"])
+                if dataset.get("overlap_annotations")
+                else []
+            )
+            groups, overlap = audit_overlap(
+                samples, rules, embeddings=vectors, annotations=annotations
+            )
             overlap["semantic_provenance"] = semantic
             overlap["retrieved_document_diagnostic"] = retrieved_document_overlap(ledger)
             pairs = (
@@ -646,7 +681,7 @@ class Prepare(Workflow):
                 (
                     "R4.perceptual_images",
                     image_status if not overlap["invalid_images"] else "PARTIAL",
-                    "Existing 64-bit DCT pHash and distance cutoff 4 are reused.",
+                    "64-bit DCT pHash uses the resolved YAML distance cutoff; counts remain observed-data measurements.",
                 ),
                 (
                     "R4.semantic_paraphrases",
@@ -963,7 +998,11 @@ class Prepare(Workflow):
             )
             bound_protocol, splits = load_manifest_bundle(manifests)
             entries = {main_split: (manifests, bound_protocol, splits)}
-            if action == "overlap" or "semantic_group_disjoint" in self.split_protocols():
+            if (
+                (self.benchmark.startswith("MR2-") and bound_protocol["scope"] == "full")
+                or action == "overlap"
+                or "semantic_group_disjoint" in self.split_protocols()
+            ):
                 from .science.overlap import publish_overlap
 
                 rules = copy.deepcopy(dataset["overlap"])
@@ -980,11 +1019,25 @@ class Prepare(Workflow):
                     embeddings=embeddings,
                     embedding_provenance=provenance,
                     regroup="semantic_group_disjoint" in self.split_protocols(),
+                    annotations=read_records(dataset["overlap_annotations"])
+                    if dataset.get("overlap_annotations")
+                    else [],
+                    calibration_pairs=read_records(dataset["calibration_pairs"])
+                    if dataset.get("calibration_pairs")
+                    else [],
                 )
                 catalog.setdefault(key, {})["overlap_audit"] = portable_path(
                     audit / "audit_report.json"
                 )
-                catalog[key]["threshold_provenance"] = dataset.get("threshold_provenance")
+                from .experiments.paper import manuscript_contract
+
+                catalog[key]["threshold_provenance"] = dataset.get("threshold_provenance") or {
+                    "selection_partition": "predeclared_manuscript",
+                    "manuscript_sha256": manuscript_contract()["manuscript_sha256"],
+                    "rules_fingerprint": fingerprint(rules),
+                    "empirical_validation": "see threshold_validation in the sealed overlap report",
+                }
+                catalog[key]["event_definition"] = dataset.get("event_definition")
                 if disjoint:
                     p, s = load_manifest_bundle(disjoint)
                     entries["semantic_group_disjoint"] = (disjoint, p, s)
@@ -1029,6 +1082,7 @@ class Prepare(Workflow):
                 },
                 "source_coverage": bound_protocol.get("source_coverage"),
                 "RIS": bound_protocol.get("RIS"),
+                "paper_data": self.export_paper(data_only=True),
             }
 
 
@@ -1072,8 +1126,10 @@ class Evaluate(Workflow):
     def run(self):
         from .experiments.reporting import compare_results, generate_tables
 
-        registry = self.bound()
         settings = self.config["evaluate"]
+        if settings["action"] == "paper":
+            return {"status": "PAPER_EXPORT", **self.export_paper(collect=True)}
+        registry = self.bound()
         if self.execution["stage"] == "e2e":
             if settings["action"] not in {"tables", "validate"}:
                 raise ValueError(
@@ -1101,7 +1157,7 @@ class Evaluate(Workflow):
             publish_json_once(
                 self.root / "statistics" / ("e2e-" + fingerprint(summary)[:16] + ".json"), summary
             )
-            return summary
+            return {**summary, "paper_tables": self.export_paper()}
         subset = self.execution["limit_per_split"] is not None or any(
             run.get("data_scope") == "subset"
             for run in registry["runs"]
@@ -1130,7 +1186,7 @@ class Evaluate(Workflow):
                 self.root / "statistics" / ("subset-" + fingerprint(summary)[:16] + ".json"),
                 summary,
             )
-            return summary
+            return {**summary, "paper_tables": self.export_paper()}
         if settings["action"] == "tables":
             sources = {
                 r["run_id"]: file_fingerprint(self.root / "runs" / r["run_id"] / "result.json")
@@ -1141,13 +1197,13 @@ class Evaluate(Workflow):
             target = self.root / "statistics" / scope_id(registry) / identity[:24]
             if target.exists():
                 validate_artifact(target, kind="statistics", identity=identity)
-                return read_json(target / "summary.json")
+                return {**read_json(target / "summary.json"), "paper_tables": self.export_paper()}
             with artifact_writer(
                 target, kind="statistics", identity=identity, dependencies=sources
             ) as stage:
                 result = generate_tables(registry, self.root, stage / "tables")
                 atomic_json(stage / "summary.json", result)
-            return {**result, "path": str(target)}
+            return {**result, "path": str(target), "paper_tables": self.export_paper()}
         if settings["action"] == "validate":
             return {
                 "validated": [
@@ -1179,7 +1235,7 @@ class Evaluate(Workflow):
                 result,
             )
             return result
-        raise ValueError("evaluate.action must be tables, validate, or compare")
+        raise ValueError("evaluate.action must be tables, validate, compare, or paper")
 
 
 class Analyze(Workflow):
@@ -1199,7 +1255,8 @@ class Analyze(Workflow):
             ]
             if not selected:
                 return {"status": "NO_REGISTERED_ANALYSIS_JOBS", "scope": self.registry["scope"]}
-            return self.run_jobs(selected, allow_training=False)
+            result = self.run_jobs(selected, allow_training=False)
+            return {**result, "paper_tables": self.export_paper()}
         if action == "annotate":
             self.initialize()
             from .experiments.analysis import execute_retrieval
@@ -1233,10 +1290,15 @@ class Analyze(Workflow):
                 )
             else:
                 private = read_json(paths["private_key"])
+                if "top_k" not in private:
+                    raise ValueError(
+                        "Annotation key lacks its recorded evidence K; regenerate the annotation package for the current protocol"
+                    )
                 result = retrieval_metrics(
                     private["private_key"],
                     read_records(paths["annotations"]),
                     selected_sample_ids=private["selected_sample_ids"],
+                    k=private["top_k"],
                     eligible_claims_by_channel=private["eligible_claims_by_channel"],
                 )
             atomic_json(paths["output"], result)
@@ -1266,7 +1328,17 @@ class Predict(Workflow):
             if sample.dataset != self.benchmark:
                 raise ValueError("Prediction sample must belong to the configured benchmark")
             hits = retriever.search_sample(sample)
-            rows.append({"sample_id": sample.sample_id, **system(sample, hits)})
+            rows.append(
+                {
+                    "sample_id": sample.sample_id,
+                    **system(sample, hits),
+                    "retained_evidence": hits,
+                    "checkpoint_run": run["run_id"],
+                    "configuration_fingerprint": run["configuration_fingerprint"],
+                    "protocol_fingerprint": protocol["fingerprint"],
+                    "trace_schema": "evigraph-decision-trace-v1",
+                }
+            )
         output = Path(absolute(settings["output"], ROOT))
         output.parent.mkdir(parents=True, exist_ok=True)
         write_jsonl(output, rows)

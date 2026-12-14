@@ -78,7 +78,7 @@ comparison_invariants:
 - benchmark/task
 - source_manifest
 - training-only evidence availability
-- K=12 and retrieval policy unless image availability is changed
+- K=24 and retrieval policy unless image availability is changed
 - encoder families and immutable revisions
 - 1040 node inputs
 - 384 graph hidden width

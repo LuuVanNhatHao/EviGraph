@@ -129,6 +129,14 @@ def bind_registry(registry, catalog, *, experiments=None, permit_fixture=False):
         if run["resource_key"] in bindings and run["status"] != "BLOCKED":
             registry["runs"][i] = seal_config(run, bindings[run["resource_key"]])
     registry["resource_bindings"] = bindings
+    for job in registry["jobs"]:
+        if job["kind"] != "filtered_test_inference":
+            continue
+        run = next(r for r in registry["runs"] if r["run_id"] == job["run_id"])
+        version = overlap_analysis_version(catalog.get(run["resource_key"], {}))
+        if version:
+            job["analysis_version"] = version
+            job["id"] = run["run_id"] + ":" + version + ":filtered_test_inference"
     registry["binding_scope"] = (
         "synthetic_fixture"
         if permit_fixture
@@ -137,6 +145,19 @@ def bind_registry(registry, catalog, *, experiments=None, permit_fixture=False):
         else "subset_sources"
     )
     return registry
+
+
+def overlap_analysis_version(entry):
+    """Human-review changes version analysis outputs without invalidating model fits."""
+    if not entry.get("overlap_audit"):
+        return None
+    return fingerprint(
+        {
+            "audit_sha256": file_fingerprint(entry["overlap_audit"]),
+            "threshold_provenance": entry.get("threshold_provenance"),
+            "event_definition": entry.get("event_definition"),
+        }
+    )[:24]
 
 
 def state_path(root, job_id):
@@ -300,7 +321,11 @@ def _dispatch_job(registry, catalog, root, job):
         else:
             from .analysis import execute_analysis
 
-            execute_analysis(root, config, catalog[config["resource_key"]], stage)
+            entry = {
+                **catalog[config["resource_key"]],
+                "_analysis_version": job.get("analysis_version"),
+            }
+            execute_analysis(root, config, entry, stage)
     return config
 
 

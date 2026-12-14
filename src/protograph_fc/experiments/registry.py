@@ -15,7 +15,7 @@ from protograph_fc.science.architecture import (
 from protograph_fc.science.artifacts import file_fingerprint, fingerprint
 
 SEEDS = (13, 44, 123, 256, 2024)
-FROZEN = "8961bc514514437b0cf9a2256ac2a5c9b12bd6bb5c9c3bbedcc87068b125b5ab"
+FROZEN = "519c57dd5d18e1380c2bad404d4df4a591b085faac230aa94cc51a573430b47c"
 STATUSES = {"PENDING", "RUNNING", "COMPLETED", "FAILED", "BLOCKED"}
 
 

@@ -25,6 +25,7 @@ def source_files(root):
         root / n
         for n in (".gitignore", ".gitattributes", "pyproject.toml", "requirements.txt", "README.md")
     )
+    files.extend(root / n for n in ("CITATION.cff", "LICENSE") if (root / n).is_file())
     return sorted(set(files))
 
 
@@ -41,8 +42,9 @@ def create_freeze(root):
     files = {p.relative_to(root).as_posix(): sha(p) for p in source_files(root)}
     return {
         "schema_version": "evigraph-phase04-content-freeze-v2",
-        "release_tag": "phase04-portable-v1",
-        "predecessor_tag": "phase04-unified-v6",
+        "release_tag": None,
+        "predecessor_tag": None,
+        "software_release": "0.6.0",
         "architecture_fingerprint": FROZEN,
         "content_id": digest(files),
         "files": files,

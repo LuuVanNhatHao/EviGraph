@@ -521,7 +521,7 @@ def test_independent_annotator_agreement_and_retrieval_metrics_known_reference()
         {"annotation_id": "b", "sample_id": "s", "atom_id": "e2", "channel": "bm25", "rank": 2},
     ]
     metrics = retrieval_metrics(private, first, selected_sample_ids=["s"])["channels"]["bm25"]
-    assert metrics["precision_at_12"] == 1 / 12 and metrics["evidence_coverage_at_12"] == 1
+    assert metrics["precision_at_24"] == 1 / 24 and metrics["evidence_coverage_at_24"] == 1
     assert metrics["verification_useful_rate"] == metrics["irrelevant_rate"] == 0.5
     with pytest.raises(ValueError, match="Independent"):
         agreement(first, first)
@@ -992,6 +992,31 @@ def test_resource_binding_checks_train_only_index_and_independent_prepare_finger
         assert result["category"] == "synthetic_fixture"
         assert result["metrics"]["full_system"]["n"] == 1
         assert result["runtime_fingerprint"] == verifier_identity["runtime_fingerprint"]
+        from protograph_fc.experiments.paper import export_paper_tables
+
+        context = {
+            "benchmark": "MR2-E",
+            "registry": bound,
+            "root": root,
+            "catalog": {"MR2-E/source_partitions": entry},
+            "allow_fixture": True,
+        }
+        paper = export_paper_tables([context], tmp_path / "fixture_paper")
+        primary = json.loads((paper / "paper_tables.json").read_text(encoding="utf-8"))
+        assert primary["category"] == "synthetic_fixture"
+        assert primary["tables"]["Table1"][0]["train"] == 1
+        assert primary["tables"]["TableA3"][0]["total_documents"] == 1
+        assert any(
+            r["run_id"] == "F01_seed13" and r["status"] == "VALIDATED"
+            for r in primary["tables"]["Table2"]
+        )
+        assert not primary["invalid_results"]
+        assert all(
+            r["result_category"] == "synthetic_fixture" and not r["publication_eligible"]
+            for r in primary["tables"]["Table2"]
+            if r["status"] == "VALIDATED"
+        )
+        assert export_paper_tables([context], tmp_path / "fixture_paper") == paper
         before = {p: p.read_bytes() for p in (root / "recovery").rglob("events.jsonl")}
 
         def redundant_training(*args, **kwargs):
@@ -1089,8 +1114,48 @@ def test_clip_eligibility_counts_empty_results_in_coverage_denominator():
     output = retrieval_metrics(
         key, annotations, selected_sample_ids=["s1", "s2"], eligible_claims_by_channel=eligible
     )
-    assert output["channels"]["clip"]["evidence_coverage_at_12"] == 0.5
-    assert output["channels"]["clip"]["precision_at_12"] == 1 / 24
+    assert output["channels"]["clip"]["evidence_coverage_at_24"] == 0.5
+    assert output["channels"]["clip"]["precision_at_24"] == 1 / 48
+
+
+def test_k24_channel_annotation_and_deletion_share_the_registered_evidence_budget():
+    from protograph_fc.config import evidence_budget
+    from protograph_fc.experiments.retrieval_evaluation import retrieve_channels
+
+    hits = [
+        {"atom_id": str(i), "channels": {"sparse": 1, "dense": 1, "visual": 1}} for i in range(30)
+    ]
+
+    class Retriever:
+        def __init__(self):
+            self.policy = {}
+
+        def search_sample(self, sample, *, top_k):
+            return hits[:top_k]
+
+    s = sample()
+    k = evidence_budget()
+    assert k == 24
+    channels = retrieve_channels(Retriever, [s])
+    assert len(channels["hybrid"][s.sample_id]) == k
+    annotation = blinded_annotation([s], channels, size=1)
+    assert annotation["top_k"] == k
+    assert max(row["rank"] for row in annotation["private_key"]) == k
+
+    def predict(current, retained):
+        p = 0.1 + 0.8 * len(retained) / k
+        return {
+            "probabilities": [p, (1 - p) / 2, (1 - p) / 2],
+            "evidence_ids": [r["atom_id"] for r in retained],
+            "beta": [1 / len(retained)] * len(retained) if retained else [],
+        }
+
+    row = deletion_sample(s, hits[:k], predict, random_permutations=1)
+    assert row["evidence_count"] == row["top_k"] == k
+    for result in row["rankings"].values():
+        assert np.isclose(result["metrics"]["top3_drop"], 0.1)
+    with pytest.raises(ValueError, match="evidence K"):
+        deletion_sample(s, hits[: k + 1], predict)
 
 
 def test_independent_graph_free_examples_need_no_graph_artifacts_and_apply_availability_before_text(
@@ -1116,3 +1181,211 @@ def test_independent_graph_free_examples_need_no_graph_artifacts_and_apply_avail
     assert "9999" not in d1["test"][0]["text"]
     d3, dependency = examples(tmp_path, config_fixture("D03"), data)
     assert dependency is None and "EVIDENCE_MARKER" in d3["test"][0]["text"]
+
+
+def test_wilson_bounds_match_independent_score_test_inversion():
+    from scipy.optimize import brentq
+    from protograph_fc.experiments.statistics import wilson_score_interval
+
+    p, n, z = 0.4, 100, 1.96
+
+    def score(q):
+        return (p - q) / math.sqrt(q * (1 - q) / n)
+
+    expected = [
+        brentq(lambda q: score(q) - z, 1e-12, p),
+        brentq(lambda q: score(q) + z, p, 1 - 1e-12),
+    ]
+    assert np.allclose(wilson_score_interval(p, n)["ci95"], expected, atol=1e-11)
+    assert wilson_score_interval(0, 10)["ci95"][0] == 0
+    assert wilson_score_interval(1, 10)["ci95"][1] == 1
+    assert wilson_score_interval(0, 0)["status"] == "UNAVAILABLE"
+    with pytest.raises(ValueError):
+        wilson_score_interval(0.5, 100.5)
+
+
+def test_deletion_wilson_counts_claims_not_random_permutations():
+    from protograph_fc.experiments.attribution import deletion_confidence_intervals
+
+    def predict(s, hits):
+        p = 0.7 if any(h["atom_id"] == "critical" for h in hits) else 0.3
+        return {
+            "probabilities": [p, 1 - p],
+            "evidence_ids": [h["atom_id"] for h in hits],
+            "beta": [1 / len(hits)] * len(hits) if hits else [],
+        }
+
+    hits = [{"atom_id": sid} for sid in ("critical", "b", "c", "d")]
+    rows = [
+        deletion_sample(sample(str(i)), hits, predict, random_permutations=10) for i in range(2)
+    ]
+    intervals = deletion_confidence_intervals(rows)
+    random = intervals["random"]
+    assert random["n"] == 2 and random["permutations_per_claim"] == 10
+    assert len(random["per_permutation_intervals"]) == 10
+    assert all(r["n"] == 2 for r in random["per_permutation_intervals"])
+    assert random["effective_successes"] == pytest.approx(
+        sum(r["rankings"]["random"]["metrics"]["flip3"] for r in rows)
+    )
+    assert "approximation" in random["interpretation"]
+
+
+def test_graph_masked_inference_skips_graph_and_restores_projection_hooks(monkeypatch):
+    system = fixture_system()
+    hits = [{"atom_id": "a", "text": "EVIDENCE_MARKER", "score_fused": 0.4}]
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Masked inference must not execute the graph encoder")
+
+    monkeypatch.setattr(system.graph, "forward", forbidden)
+    output = system(sample(), hits, graph_masked=True)
+    assert output["graph_probabilities"] is None and output["graph_summary"] == {}
+    assert output["probabilities"] == output["verifier_probabilities"]
+    assert output["confidence"] == max(output["probabilities"])
+    assert "graph conditioning disabled" in output["verifier_text"]
+    assert "EVIDENCE_MARKER" in output["verifier_text"]
+    assert not system.verifier.graph_projection._forward_hooks
+    monkeypatch.setattr(
+        system.verifier,
+        "forward",
+        lambda **kwargs: (_ for _ in ()).throw(ValueError("fixture failure")),
+    )
+    with pytest.raises(ValueError, match="fixture failure"):
+        system(sample(), hits, graph_masked=True)
+    assert not system.verifier.graph_projection._forward_hooks
+
+
+def test_majority_control_uses_training_labels_and_retains_test_ids():
+    from protograph_fc.experiments.analysis import inference_control_results
+
+    s = sample("heldout", label=1)
+    data = {
+        "train": [{"label_id": i} for i in (0, 0, 1)],
+        "test": [{"sample": s.model_dump(mode="json")}],
+    }
+    records = [
+        {
+            "sample_id": s.sample_id,
+            "interventions": {
+                "graph_masked_verifier": {"status": "COMPLETED", "probabilities": [0.1, 0.8, 0.1]}
+            },
+        }
+    ]
+    controls = inference_control_results(data, records, 3)
+    assert controls["majority_class"]["selected_label"] == 0
+    assert controls["majority_class"]["metrics"]["accuracy"] == 0
+    assert controls["graph_masked_verifier"]["metrics"]["accuracy"] == 1
+    assert controls["majority_class"]["predictions"][0]["sample_id"] == "heldout"
+
+
+def test_five_seed_class_f1_matches_independent_sklearn_statistics():
+    configs = [config_fixture(seed=seed) for seed in SEEDS]
+    values = []
+    reports = []
+    for i, config in enumerate(configs):
+        predictions = prediction_fixture(correct=i % 2 == 0)
+        metrics = classification_metrics(predictions, 3)
+        reports.append(metrics["classification_report"])
+        values.append(
+            {
+                "run_id": config["run_id"],
+                "seed": config["seed"],
+                "runtime_fingerprint": "fixture",
+                "graph_dependency": None,
+                "configuration": config,
+                "test_ids_fingerprint": "paired",
+                "metrics": {"full_system": metrics},
+            }
+        )
+    aggregate = aggregate_experiment(configs[0], values, level="full_system")
+    for c in range(3):
+        expected = [r[str(c)]["f1-score"] for r in reports]
+        assert aggregate["f1_class_" + str(c)]["mean"] == np.mean(expected)
+        assert aggregate["f1_class_" + str(c)]["sample_std"] == np.std(expected, ddof=1)
+
+
+def test_review_updates_version_filtered_analysis_without_changing_model_identity(
+    tmp_path, monkeypatch
+):
+    from protograph_fc.experiments import orchestration
+
+    registry = build_registry()
+    run = next(r for r in registry["runs"] if r["run_id"] == "A06_seed13")
+    binding = {
+        key: value
+        for key, value in config_fixture().items()
+        if key
+        in {
+            "dataset_fingerprint",
+            "retrieval_fingerprint",
+            "protocol_fingerprint",
+            "data_scope",
+            "source_manifest_hashes",
+            "resource_paths",
+        }
+    }
+    monkeypatch.setattr(
+        orchestration,
+        "validate_resources",
+        lambda *args, **kwargs: ({"task": run["task"]}, {}, binding),
+    )
+    audit = tmp_path / "audit.json"
+    audit.write_text('{"reviewed_pairs": 0}', encoding="utf-8")
+    catalog = {run["resource_key"]: {"overlap_audit": str(audit)}}
+    first = orchestration.bind_registry(registry, catalog, experiments=["A06"])
+    audit.write_text('{"reviewed_pairs": 10}', encoding="utf-8")
+    second = orchestration.bind_registry(registry, catalog, experiments=["A06"])
+    before = {j["kind"]: j for j in first["jobs"] if j.get("run_id") == run["run_id"]}
+    after = {j["kind"]: j for j in second["jobs"] if j.get("run_id") == run["run_id"]}
+    for kind in (
+        "graph_training",
+        "graph_feature_export",
+        "verifier_training",
+        "inference",
+        "result_validation",
+    ):
+        assert orchestration.job_identity(first, before[kind]) == orchestration.job_identity(
+            second, after[kind]
+        )
+    assert before["filtered_test_inference"]["id"] != after["filtered_test_inference"]["id"]
+
+
+def test_manuscript_combined_filter_uses_three_declared_criteria_only():
+    samples = [sample("train", split="train"), sample("visual"), sample("shared")]
+    audit = {
+        "samples": 3,
+        "semantic_status": "EXECUTED",
+        "edges": [
+            {"left": "train", "right": "visual", "signal": "exact_image_sha256"},
+            {"left": "train", "right": "shared", "signal": "shared_fact_check_document"},
+        ],
+        "equivalence_validation": {
+            "semantic": {"status": "VERIFIED"},
+            "event": {"status": "VERIFIED"},
+        },
+        "threshold_validation": {
+            "registered_thresholds": {"cosine_threshold": {"status": "VERIFIED"}},
+            "event_validation": {"status": "VERIFIED"},
+        },
+    }
+    reports = filtered_subsets(
+        samples,
+        audit,
+        threshold_provenance={"selection_partition": "development"},
+        require_human_validation=True,
+    )
+    assert reports["combined_overlap_excluded"]["removed_ids"] == ["visual"]
+    assert reports["shared_document_excluded"]["removed_ids"] == ["shared"]
+    assert len(reports["combined_overlap_excluded"]["combined_criteria"]) == 3
+    audit["equivalence_validation"]["event"]["status"] = "UNVERIFIED"
+    blocked = filtered_subsets(
+        samples,
+        audit,
+        threshold_provenance={"selection_partition": "development"},
+        require_human_validation=True,
+    )
+    assert (
+        blocked["event_disjoint"]["status"]
+        == blocked["combined_overlap_excluded"]["status"]
+        == "BLOCKED"
+    )

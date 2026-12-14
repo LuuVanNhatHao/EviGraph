@@ -121,6 +121,14 @@ def aggregate_experiment(config, results, *, level):
     return {
         metric: seed_summary({r["seed"]: r["metrics"][level][metric] for r in results})
         for metric in ("accuracy", "macro_f1")
+    } | {
+        "f1_class_" + str(c): seed_summary(
+            {
+                r["seed"]: r["metrics"][level]["classification_report"][str(c)]["f1-score"]
+                for r in results
+            }
+        )
+        for c in range(config.get("classes", first["classes"]))
     }
 
 
@@ -176,7 +184,7 @@ def _write_table(directory, name, rows, metadata):
 
     def escape(value):
         return (
-            str(value)
+            ("" if value is None else str(value))
             .replace("\\", r"\textbackslash{}")
             .replace("_", r"\_")
             .replace("%", r"\%")
@@ -184,12 +192,16 @@ def _write_table(directory, name, rows, metadata):
             .replace("#", r"\#")
         )
 
+    latex_fields = metadata.get("latex_fields", fields)
+    headers = metadata.get("latex_headers", {})
     latex = [
-        "\\begin{tabular}{" + "l" * len(fields) + "}",
-        " & ".join(map(escape, fields)) + r" \\",
+        "\\begin{tabular}{" + "l" * len(latex_fields) + "}",
+        " & ".join(escape(headers.get(field, field)) for field in latex_fields) + r" \\",
         r"\hline",
     ]
-    latex += [" & ".join(escape(row.get(field, "")) for field in fields) + r" \\" for row in rows]
+    latex += [
+        " & ".join(escape(row.get(field, "")) for field in latex_fields) + r" \\" for row in rows
+    ]
     latex += [r"\end{tabular}"]
     (directory / (name + ".tex")).write_text("\n".join(latex) + "\n", encoding="utf-8")
 
@@ -368,6 +380,7 @@ def supplement_rows(kind, document, *, allow_fixture=False):
                             "mean": stats["mean"] if stats else "",
                             "sample_std": stats["sample_std"] if stats else "",
                             "n_seeds": 5,
+                            "ci_method": "paired_instance_percentile_bootstrap",
                             "ci_low": ci.get("percentile95_ci", ["", ""])[0],
                             "ci_high": ci.get("percentile95_ci", ["", ""])[1],
                             "n_original_instances": summary["n_nonempty_instances"],

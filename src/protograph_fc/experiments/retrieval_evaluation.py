@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import cohen_kappa_score
 
+from protograph_fc.config import evidence_budget
 from protograph_fc.science.artifacts import fingerprint
 from .attribution import evidence_id
 
@@ -39,7 +40,8 @@ def stratified_sample(samples, *, size=200, seed=13):
     return selected
 
 
-def blinded_annotation(samples, retrieval_by_channel, *, size=200, seed=13):
+def blinded_annotation(samples, retrieval_by_channel, *, size=200, seed=13, k=None):
+    k = evidence_budget() if k is None else evidence_budget({"retrieval": {"top_k": k}})
     selected = stratified_sample(samples, size=size, seed=seed)
     private, items = [], {}
     for sample in selected:
@@ -47,7 +49,7 @@ def blinded_annotation(samples, retrieval_by_channel, *, size=200, seed=13):
             if channel == "clip" and not sample.claim_image_paths:
                 continue
             for rank, hit in enumerate(
-                retrieval_by_channel.get(channel, {}).get(sample.sample_id, [])[:12], 1
+                retrieval_by_channel.get(channel, {}).get(sample.sample_id, [])[:k], 1
             ):
                 aid = fingerprint(
                     {"seed": seed, "claim": sample.sample_id, "evidence": evidence_id(hit)}
@@ -89,6 +91,7 @@ def blinded_annotation(samples, retrieval_by_channel, *, size=200, seed=13):
         "public_items": rows,
         "private_key": private,
         "selected_sample_ids": [s.sample_id for s in selected],
+        "top_k": k,
         "eligible_claims_by_channel": eligible,
         "sampling": {
             "seed": seed,
@@ -144,12 +147,11 @@ def agreement(first, second):
 
 
 def retrieval_metrics(
-    private_key, annotations, *, selected_sample_ids, k=12, eligible_claims_by_channel=None
+    private_key, annotations, *, selected_sample_ids, k=None, eligible_claims_by_channel=None
 ):
-    if k != 12:
-        raise ValueError("Canonical retrieval report uses K=12")
+    k = evidence_budget() if k is None else evidence_budget({"retrieval": {"top_k": k}})
     if not annotations:
-        return {"status": "PENDING_HUMAN_ANNOTATION", "metrics": None}
+        return {"status": "PENDING_HUMAN_ANNOTATION", "top_k": k, "metrics": None}
     labels = _annotation_map(annotations)
     expected = {r["annotation_id"] for r in private_key}
     if set(labels) != expected:
@@ -157,6 +159,7 @@ def retrieval_metrics(
             "status": "PENDING_INCOMPLETE_ANNOTATION",
             "annotated": len(set(labels) & expected),
             "required": len(expected),
+            "top_k": k,
             "metrics": None,
         }
     channels = {}
@@ -165,8 +168,8 @@ def retrieval_metrics(
         if channel == "clip" and eligible_claims_by_channel is None:
             channels[channel] = {
                 "status": "PENDING_IMAGE_ELIGIBILITY",
-                "precision_at_12": None,
-                "evidence_coverage_at_12": None,
+                f"precision_at_{k}": None,
+                f"evidence_coverage_at_{k}": None,
                 "verification_useful_rate": None,
                 "irrelevant_rate": None,
                 "near_duplicate_rate": None,
@@ -199,13 +202,13 @@ def retrieval_metrics(
             "eligible_claims_with_results": len(claims),
             "selected_claims": len(selected_sample_ids),
             "returned_evidence": count,
-            "precision_at_12": sum(
+            f"precision_at_{k}": sum(
                 sum(r["semantic_relevance"] for r in values) / k for values in by_claim.values()
             )
             / len(claims)
             if claims
             else None,
-            "evidence_coverage_at_12": sum(
+            f"evidence_coverage_at_{k}": sum(
                 any(r["verification_utility"] for r in values) for values in by_claim.values()
             )
             / len(claims)
@@ -217,26 +220,32 @@ def retrieval_metrics(
             "near_duplicate_rate": duplicate / count if count else None,
             "estimand": "equal-stratum annotation sample; precision penalizes unfilled K; coverage=at least one useful item, not corpus recall",
         }
-    hybrid = [r for r in private_key if r["channel"] == "hybrid"]
+    hybrid = [r for r in private_key if r["channel"] == "hybrid" and r["rank"] <= k]
     channel_unique = {}
     for channel in ("bm25", "bge_m3", "clip"):
-        pairs = {(r["sample_id"], r["atom_id"]) for r in private_key if r["channel"] == channel}
+        pairs = {
+            (r["sample_id"], r["atom_id"])
+            for r in private_key
+            if r["channel"] == channel and r["rank"] <= k
+        }
         channel_unique[channel] = {
-            "hybrid_items_also_in_channel_top12": sum(
+            f"hybrid_items_also_in_channel_top{k}": sum(
                 (r["sample_id"], r["atom_id"]) in pairs for r in hybrid
             ),
             "hybrid_items_total": len(hybrid),
         }
     return {
         "status": "COMPLETED_HUMAN_ANNOTATION",
+        "top_k": k,
         "channels": channels,
         "channel_contribution_overlap": channel_unique,
         "downstream_classification": "reported separately; no classification scores inferred from relevance annotations",
     }
 
 
-def retrieve_channels(retriever_factory, samples):
+def retrieve_channels(retriever_factory, samples, *, k=None):
     """Reuse the physical train-only index, changing only diagnostic channel weights."""
+    k = evidence_budget() if k is None else evidence_budget({"retrieval": {"top_k": k}})
     weights = {
         "bm25": {"sparse": 1.0, "dense": 0.0, "visual": 0.0},
         "bge_m3": {"sparse": 0.0, "dense": 1.0, "visual": 0.0},
@@ -251,10 +260,10 @@ def retrieve_channels(retriever_factory, samples):
         for sample in samples:
             if name == "clip" and not any(Path(p).is_file() for p in sample.claim_image_paths):
                 continue
-            # Search more than 12 candidates first; channel-only candidates must
-            # actually have that channel, rather than zero-score foreign hits.
-            hits = retriever.search_sample(sample, top_k=1100)
+            # Filter by the contributing channel before truncating to K.
+            candidates = sum(retriever.policy.get("candidate_pools", {}).values()) or 1100
+            hits = retriever.search_sample(sample, top_k=max(k, candidates))
             channel = {"bm25": "sparse", "bge_m3": "dense", "clip": "visual"}.get(name)
             hits = [h for h in hits if channel is None or channel in h.get("channels", {})]
-            output[name][sample.sample_id] = hits[:12]
+            output[name][sample.sample_id] = hits[:k]
     return output

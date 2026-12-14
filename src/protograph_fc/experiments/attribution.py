@@ -8,8 +8,10 @@ import random
 
 import numpy as np
 
+from protograph_fc.config import evidence_budget
 from protograph_fc.science.artifacts import fingerprint
 from .statistics import SEEDS, mean_bootstrap, seed_summary
+from .statistics import wilson_score_interval
 
 
 def evidence_id(hit):
@@ -38,7 +40,7 @@ def _probabilities(output):
     return p
 
 
-def deletion_sample(sample, hits, predict, *, seed=13, random_permutations=10):
+def deletion_sample(sample, hits, predict, *, seed=13, random_permutations=10, top_k=None):
     """predict(sample, retained_hits) must rebuild both graph and verifier inputs.
 
     LOO is initial marginal influence, never a dynamically recomputed ranking.
@@ -48,8 +50,9 @@ def deletion_sample(sample, hits, predict, *, seed=13, random_permutations=10):
         raise ValueError("Need >=1 random permutations")
     frozen = copy.deepcopy(hits)
     ids = [evidence_id(h) for h in frozen]
-    if len(ids) != len(set(ids)) or len(ids) > 12:
-        raise ValueError("Attribution set must be unique and respect canonical K=12")
+    limit = evidence_budget() if top_k is None else evidence_budget({"retrieval": {"top_k": top_k}})
+    if len(ids) != len(set(ids)) or len(ids) > limit:
+        raise ValueError("Attribution set must be unique and respect the resolved evidence K")
     snapshot = fingerprint(frozen)
     sample = clean_sample(sample)
     original = predict(sample, copy.deepcopy(frozen))
@@ -64,6 +67,7 @@ def deletion_sample(sample, hits, predict, *, seed=13, random_permutations=10):
         "seed": seed,
         "intervention": "full_system_rebuild_without_retrieval_or_replacement",
         "evidence_count": n,
+        "top_k": limit,
     }
     if not n:
         return {**header, "status": "UNAVAILABLE_EMPTY_EVIDENCE", "rankings": {}, "metrics": None}
@@ -189,6 +193,48 @@ def summarize_deletion(rows, *, bootstrap_seed=13, repetitions=2000):
         },
         "uncertainty": "resample original instances after averaging their random permutations; conditional on trained seed",
     }
+
+
+def deletion_confidence_intervals(rows):
+    """Appendix D Flip@3 intervals; permutations never inflate the claim count."""
+    valid = [r for r in rows if r["status"] == "COMPLETED"]
+    for row in valid:
+        validate_deletion_curves(row)
+    result = {}
+    for strategy in ("random", "retrieval", "beta", "loo_initial"):
+        values = [r["rankings"][strategy]["metrics"]["flip3"] for r in valid]
+        interval = wilson_score_interval(float(np.mean(values)) if values else 0.0, len(values))
+        interval.update(
+            counting_unit="original_claim",
+            averaging="within_claim_random_permutations"
+            if strategy == "random"
+            else "one_binary_outcome_per_claim",
+            binary_observations=all(v in {0.0, 1.0} for v in values),
+            interpretation="score-formula approximation for averaged random flip rates"
+            if strategy == "random"
+            else "binomial score interval conditional on the selected checkpoint",
+        )
+        if strategy == "random" and valid:
+            counts = {len(r["rankings"][strategy]["permutation_metrics"]) for r in valid}
+            if len(counts) != 1:
+                raise ValueError("Random-order claims must use the same number of permutations")
+            interval["permutations_per_claim"] = counts.pop()
+            interval["per_permutation_intervals"] = [
+                wilson_score_interval(
+                    float(
+                        np.mean(
+                            [
+                                r["rankings"][strategy]["permutation_metrics"][i]["flip3"]
+                                for r in valid
+                            ]
+                        )
+                    ),
+                    len(valid),
+                )
+                for i in range(interval["permutations_per_claim"])
+            ]
+        result[strategy] = interval
+    return result
 
 
 def validate_deletion_curves(row):
