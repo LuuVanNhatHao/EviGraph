@@ -3,6 +3,7 @@
 | Artifact | Download | Contents |
 |---|---|---|
 | MR2-Bi data and retrieval outputs | [Google Drive ZIP](https://drive.google.com/file/d/1vGKsXD9igt6u1UadUfFUSjncD5Yic6Dt/view?usp=drive_link) | Processed manifests, indexed-document stores, retrieval outputs, overlap groups/rules, and per-file checksums |
+| MR2 dataset correspondence | [Google Drive ZIP](https://drive.google.com/file/d/1r34yZ8mrDeyU3172lgr3ngvOl3LEJ2SS/view?usp=drive_link) | Official-release correspondence and preprocessing audit documentation |
 | Document overlap report | [document_overlap_summary.json](document_overlap_summary.json) | Canonical-URL and prepared-text SHA-256 overlap counts, claim-pair counts, and exposure ratios |
 
 ## Released snapshots

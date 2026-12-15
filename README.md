@@ -112,8 +112,9 @@ hyperparameters automatically.
 
 ## Supplementary data
 
-[Supplementary materials](supplementary/README.md) provide the released MR2-Bi
-processed splits, retrieval outputs, indexed-document metadata, and the
+[Supplementary materials](supplementary/README.md) provide MR2 dataset
+correspondence documentation, released MR2-Bi processed splits, retrieval
+outputs, indexed-document metadata, and the
 [document overlap report](supplementary/document_overlap_summary.json).
 The accompanying manifest identifies each snapshot's protocol and checksums.
 
