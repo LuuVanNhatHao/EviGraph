@@ -1,7 +1,9 @@
 schema_version: evigraph-manuscript-v1
 title: 'EviGraph: Evidence–Centric Heterogeneous Graph Reasoning for Bilingual Multimodal Rumor Verification'
-manuscript_sha256: 1f77f24a8bb98cfc8b6dacbd0bd7829d6ee9ec82eb99e9e686156ec870b308c4
-manuscript_pages: 18
+# Fingerprint of the supplied 20-page Evigraph_Manuscript_R1.pdf.
+# Recompute after any subsequent edits to the PDF.
+manuscript_sha256: fd63a71356b7fd59beb7ba311c8c3ae22508b7e337f36a9e09be1e4aa35cc93f
+manuscript_pages: 20
 result_values_in_source: false
 evidence_budget:
   retained_evidence_k: 24
@@ -12,56 +14,71 @@ benchmark_configs:
   M4FC: configs/benchmarks/m4fc.yaml
   MCFEND: configs/benchmarks/mcfend.yaml
 reference_partition_counts:
-  MR2-E: [4900, 612, 609]
-  MR2-C: [6132, 766, 763]
-  MR2-Bi: [11032, 1378, 1372]
+  MR2-E: [4899, 613, 609]
+  MR2-C: [6135, 763, 763]
+  MR2-Bi: [11034, 1376, 1372]
   M4FC: [2713, 466, 1382]
   MCFEND: [2025, 252, 253]
 tables:
+  Table1:
+    description: Benchmark characteristics and experimental evaluation protocols
+    category: benchmark_partition_statistics
   Table2:
     description: Monolingual models and slices of a single bilingual checkpoint
     experiments: [F01, F02, A06]
     prediction_level: full_system
     aggregation: per_checkpoint_with_explicit_seed
   Table3:
-    description: Cross-study MR2 references
+    description: Cross-study MR2 references under potentially different partitions, preprocessing, and evidence availability
     experiments: [G01, G02, G03]
     category: cross_study_reference
   Table4:
-    description: Component, relation, and inference controls on MR2-Bi
+    description: Component, evidence, relation, and shortcut analysis on MR2-Bi
     rows:
       - {name: Full EviGraph, experiment: A06, level: full_system}
       - {name: Graph branch only, experiment: A06, level: graph_only}
+      - {name: Multimodal verifier (graph-masked), analysis: graph_masked_verifier}
       - {name: Graph-free multimodal verifier, experiment: D03, level: graph_free}
       - {name: Claim-text only, experiment: D01, level: graph_free}
+      - name: w/o visual-channel evidence
+        status: PENDING_AUTHENTICATED_HISTORICAL_ARTIFACTS
+        historical_recipe: visual_off_graph_only
       - {name: w/o retrieved evidence, experiment: D04, level: full_system}
       - {name: Homogeneous relations, experiment: C01, level: full_system}
       - {name: w/o claim-evidence relation typing, experiment: C02, level: full_system}
       - {name: w/o evidence-evidence relations, experiment: C03, level: full_system}
-      - {name: Multimodal verifier (graph-masked), analysis: graph_masked_verifier}
-      - {name: Majority-class baseline, analysis: majority_class}
-      - name: w/o visual-channel evidence
-        status: PENDING_AUTHENTICATED_HISTORICAL_ARTIFACTS
-        historical_recipe: visual_off_graph_only
       - name: Structural/hash features only
         status: PENDING_AUTHENTICATED_HISTORICAL_ARTIFACTS
         historical_recipe: structural_hash_graph_only
+      - {name: Majority-class baseline, analysis: majority_class}
   Table5:
-    description: Controlled graph encoders and weighting/pooling ablations
+    description: Controlled graph-encoder comparisons and mechanism-level ablations on MR2-Bi
     experiments: [A01, A02, A03, A04, A05, B01, B02, B03, A06]
     prediction_level: full_system
     aggregation: five_official_seeds_mean_and_sample_sd
   Table6:
-    description: Fixed-checkpoint overlap filtering
+    description: Fixed-checkpoint filtering under cross-partition visual, semantic, and event overlap controls
     experiments: [F01, F02, A06]
     analysis: filtered_tests
     combined_criteria: [image_deduplicated, semantic_deduplicated, event_disjoint]
   Table7:
-    description: External benchmark results with explicit subset and evidence scope
+    description: Cross-benchmark verification with explicit subset and evidence scope
     experiments: [F03, F04]
     prediction_level: full_system
     aggregation: per_checkpoint_with_explicit_seed
   Table8:
+    description: Relevance and verification coverage of retrieved evidence on MR2-Bi
+    benchmark: MR2-Bi
+    analysis: retrieval_evaluation
+    evidence_budget: 24
+    annotation_claims: 120
+    sampling: stratified_by_language_and_verification_class
+    subsets: [English slice, Chinese slice, Overall]
+    relevance_threshold: 1
+    verification_utility_threshold: 2
+    metrics: [relevance, verification_utility, coverage]
+    agreement: weighted_cohen_kappa
+  Table9:
     description: Full-system evidence deletion
     experiments: [A06]
     analysis: attribution
