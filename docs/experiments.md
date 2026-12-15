@@ -30,7 +30,7 @@ partitions. Original source IDs remain stable when a sample changes partition.
 `semantic_group_disjoint` allocates connected overlap components to separate
 partitions using grouping seed 13. These are distinct data protocols with
 their own manifests, training indexes, and model runs. The
-[released supplementary snapshots](../supplementary/README.md) identify their
+[released supplementary snapshots](../README.md#supplementary-data) identify their
 protocols and counts separately.
 
 M4FC uses original English imbalanced training claims and the English balanced

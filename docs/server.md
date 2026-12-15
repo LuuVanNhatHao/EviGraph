@@ -164,4 +164,4 @@ retaining the original model-run identity.
 Set `evaluate.action: paper` and run the usual evaluate command to collect
 available benchmark tables. Output bundles include CSV, JSON, LaTeX, and source
 references. Dataset and retrieval downloads are listed in
-[supplementary materials](../supplementary/README.md).
+[supplementary materials](../README.md#supplementary-data).

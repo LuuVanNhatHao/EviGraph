@@ -112,11 +112,10 @@ hyperparameters automatically.
 
 ## Supplementary data
 
-[Supplementary materials](supplementary/README.md) provide MR2 dataset
-correspondence documentation, released MR2-Bi processed splits, retrieval
-outputs, indexed-document metadata, and the
-[document overlap report](supplementary/document_overlap_summary.json).
-The accompanying manifest identifies each snapshot's protocol and checksums.
+Supplementary materials are available in the
+[Google Drive folder](https://drive.google.com/drive/folders/1lzcRyUrQAiJ7ZFOPQEI9MsKepk7SH1-z?usp=drive_link).
+The collection provides dataset correspondence documentation, processed splits,
+retrieval outputs, indexed-document metadata, and document overlap reports.
 
 ## Repository layout
 
@@ -125,7 +124,6 @@ configs/                 Benchmark and model configuration
 script/                  Python entrypoints
 src/protograph_fc/        Model, retrieval, data, and experiment implementation
 docs/                    Methodology, experiments, and execution guide
-supplementary/           Data archive links and document overlap report
 data_unzip.py            Dataset download and extraction
 requirements.txt         Runtime dependencies
 CITATION.cff             Citation metadata
