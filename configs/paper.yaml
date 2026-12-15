@@ -1,7 +1,5 @@
 schema_version: evigraph-manuscript-v1
 title: 'EviGraph: Evidence–Centric Heterogeneous Graph Reasoning for Bilingual Multimodal Rumor Verification'
-# Fingerprint of the supplied 20-page Evigraph_Manuscript_R1.pdf.
-# Recompute after any subsequent edits to the PDF.
 manuscript_sha256: fd63a71356b7fd59beb7ba311c8c3ae22508b7e337f36a9e09be1e4aa35cc93f
 manuscript_pages: 20
 result_values_in_source: false
